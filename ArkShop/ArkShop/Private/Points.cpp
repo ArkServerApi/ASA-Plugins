@@ -30,12 +30,19 @@ namespace ArkShop::Points
 		if (!is_added)
 			return false;
 
-		int points = GetPoints(eos_id);
-		ArkShopUI::UpdatePoints(eos_id, points);
-
+		// Read the new total once, and only if someone needs it (this runs per online player for timed rewards)
+		const bool ui_loaded = AsaApi::Tools::IsPluginLoaded("ArkShopUI");
 		AShooterPlayerController* player = AsaApi::GetApiUtils().FindPlayerFromEOSID(eos_id);
+		if (!ui_loaded && player == nullptr)
+			return true;
+
+		const int points = GetPoints(eos_id);
+
+		if (ui_loaded)
+			ArkShopUI::UpdatePoints(eos_id, points);
+
 		if (player != nullptr)
-			AsaApi::GetApiUtils().SendChatMessage(player, GetText("Sender"), *GetText("ReceivedPoints"), amount, GetPoints(eos_id));
+			AsaApi::GetApiUtils().SendChatMessage(player, GetText("Sender"), *GetText("ReceivedPoints"), amount, points);
 
 		return true;
 	}
@@ -49,8 +56,8 @@ namespace ArkShop::Points
 		if (!is_spend)
 			return false;
 
-		int points = GetPoints(eos_id);
-		ArkShopUI::UpdatePoints(eos_id, points);
+		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
+			ArkShopUI::UpdatePoints(eos_id, GetPoints(eos_id));
 
 		return true;
 	}
@@ -70,12 +77,12 @@ namespace ArkShop::Points
 		if (!database)
 			return false;
 
-		const bool is_spend = database->SetPoints(eos_id, new_amount);
-		if (!is_spend)
+		const bool is_set = database->SetPoints(eos_id, new_amount);
+		if (!is_set)
 			return false;
 
-		int points = GetPoints(eos_id);
-		ArkShopUI::UpdatePoints(eos_id, points);
+		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
+			ArkShopUI::UpdatePoints(eos_id, new_amount);
 
 		return true;
 	}
