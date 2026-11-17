@@ -174,8 +174,13 @@ public:
 
 		try
 		{
+			// One statement checks and takes the points, so servers sharing the database file
+			// can't both pass a separate balance check and go negative
 			std::string eos_id_str = eos_id.ToString();
-			db_ << "UPDATE Players SET Points = Points - ? WHERE EosId = ?;" << amount << eos_id_str;
+			db_ << "UPDATE Players SET Points = Points - ? WHERE EosId = ? AND Points >= ?;" << amount << eos_id_str << amount;
+
+			if (sqlite3_changes(db_.connection().get()) != 1)
+				return false; // not enough points, or no such player
 		}
 		catch (const sqlite::sqlite_exception& exception)
 		{

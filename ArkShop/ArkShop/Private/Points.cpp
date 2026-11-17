@@ -78,25 +78,6 @@ namespace ArkShop::Points
 		return true;
 	}
 
-	/**
-	 * \brief Takes back points given by a trade that failed: no message, and not counted as spent
-	 */
-	bool RevokePoints(int amount, const FString& eos_id)
-	{
-		if (amount <= 0 || !database)
-			return false;
-
-		if (!database->SpendPoints(eos_id, amount))
-			return false;
-
-		database->AddTotalSpent(eos_id, -amount);
-
-		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
-			ArkShopUI::UpdatePoints(eos_id, GetPoints(eos_id));
-
-		return true;
-	}
-
 	int GetPoints(const FString& eos_id)
 	{
 		return database ? database->GetPoints(eos_id) : 0;
@@ -199,41 +180,36 @@ namespace ArkShop::Points
 			if (DBHelper::IsPlayerExists(receiver_eos_id)==false)
 				database->TryAddNewPlayer(receiver_eos_id);
 
-			bool pointsSubtracted = SpendPoints(amount, sender_eos_id);
-			bool pointsAdded = AddPoints(amount, receiver_eos_id);
-
-			if (pointsSubtracted && pointsAdded)
+			// Take the sender's points first. SpendPoints only succeeds if the balance still covers the
+			// amount at that moment, so a purchase or trade on another server in between can't make it negative.
+			if (!SpendPoints(amount, sender_eos_id))
 			{
-				FString receiver_name = AsaApi::GetApiUtils().GetCharacterName(receiver_player);
-				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("SentPoints"), amount, *receiver_name);
-
-				const FString sender_name = AsaApi::IApiUtils::GetCharacterName(player_controller);
-				AsaApi::GetApiUtils().SendChatMessage(receiver_player, GetText("Sender"), *GetText("GotPoints"), amount, *sender_name);
-
-				const std::wstring log = fmt::format(TEXT("[{}] {}({}) Traded points with: {}({}) Amount: {}"),
-					*ArkShop::SetMapName(),
-					*AsaApi::IApiUtils::GetSteamName(player_controller), sender_eos_id.ToString(),
-					*AsaApi::IApiUtils::GetSteamName(receiver_player), receiver_eos_id.ToString(),
-					amount);
-
-				ShopLog::GetLog()->info(AsaApi::Tools::Utf8Encode(log));
-				ArkShop::PostToDiscord(log);
+				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("NoPoints"));
+				return;
 			}
-			else //if one of the operations failed, try to revert the other one
+
+			if (!AddPoints(amount, receiver_eos_id))
 			{
 				// Undo quietly: AddPoints would also send the "received points" message
-				if (pointsSubtracted == true) //undo the transaction
-				{
-					RefundPoints(amount, sender_eos_id);
-					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("RefundError"));
-				}
-				
-				if (pointsAdded == true) //undo the transaction
-				{
-					RevokePoints(amount, receiver_eos_id);
-					AsaApi::GetApiUtils().SendChatMessage(receiver_player, GetText("Sender"), *GetText("RefundError"));
-				}
+				RefundPoints(amount, sender_eos_id);
+				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("RefundError"));
+				return;
 			}
+
+			FString receiver_name = AsaApi::GetApiUtils().GetCharacterName(receiver_player);
+			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("SentPoints"), amount, *receiver_name);
+
+			const FString sender_name = AsaApi::IApiUtils::GetCharacterName(player_controller);
+			AsaApi::GetApiUtils().SendChatMessage(receiver_player, GetText("Sender"), *GetText("GotPoints"), amount, *sender_name);
+
+			const std::wstring log = fmt::format(TEXT("[{}] {}({}) Traded points with: {}({}) Amount: {}"),
+				*ArkShop::SetMapName(),
+				*AsaApi::IApiUtils::GetSteamName(player_controller), sender_eos_id.ToString(),
+				*AsaApi::IApiUtils::GetSteamName(receiver_player), receiver_eos_id.ToString(),
+				amount);
+
+			ShopLog::GetLog()->info(AsaApi::Tools::Utf8Encode(log));
+			ArkShop::PostToDiscord(log);
 		}
 	}
 

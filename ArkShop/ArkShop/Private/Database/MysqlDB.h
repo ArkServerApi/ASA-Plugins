@@ -203,8 +203,12 @@ public:
 
 		try
 		{
-			if (!db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString()))))
-				return false;
+			// One statement checks and takes the points, so two servers (or a purchase and a trade)
+			// spending at the same time can't both pass a separate balance check and go negative
+			auto result = db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}' AND Points >= {};",
+				table_players_, amount, Esc(eos_id.ToString()), amount));
+			if (db_.affected_rows() != 1)
+				return false; // not enough points, or no such player
 
 			// Counted only once the points were actually taken
 			AddTotalSpent(eos_id, amount);
