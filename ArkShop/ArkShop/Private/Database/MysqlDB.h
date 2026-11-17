@@ -14,8 +14,12 @@
 class MySql : public IDatabase
 {
 public:
+	/**
+	 * \param ssl Use TLS when the server supports it; without TLS on the server the connection is plain.
+	 * \param ssl_verify Require TLS and verify the server's certificate; the connection fails otherwise.
+	 */
 	explicit MySql(std::string server, std::string username, std::string password, std::string db_name,
-		std::string table_players, const int port, std::string table_log)
+		std::string table_players, const int port, std::string table_log, bool ssl = true, bool ssl_verify = false)
 		: table_players_(move(table_players)), table_log_(move(table_log))
 	{
 		try
@@ -28,13 +32,19 @@ public:
 			options.autoreconnect = true;
 			options.timeout = 30;
 			options.port = port;
-			options.ssl_enforce = true;
-			options.ssl_verify_server_cert = false;
+			// MariaDB Connector/C: "enforce" asks for TLS, but only fails without it when the certificate
+			// must be verified. ssl_verify alone also turns TLS on.
+			options.ssl_enforce = ssl || ssl_verify;
+			options.ssl_verify_server_cert = ssl_verify;
 
 			bool result = db_.open(options);
 			if (!result)
 			{
 				Log::GetLog()->critical("Failed to open database connection check your settings!");
+				if (ssl_verify)
+				{
+					Log::GetLog()->critical("MysqlSSLVerify is on: the server must support TLS and its certificate must be trusted by this machine.");
+				}
 				return;
 			}
 

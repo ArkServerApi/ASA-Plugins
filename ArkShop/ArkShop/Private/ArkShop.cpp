@@ -921,7 +921,9 @@ void Load()
 				mysql_conf.value("MysqlDB", ""),
 				mysql_conf.value("MysqlPlayersTable", "ArkShopPlayers"),
 				mysql_conf.value("MysqlPort", 3306),
-				mysql_conf.value("MysqlLogTable", "ArkShopLogTransactions"));
+				mysql_conf.value("MysqlLogTable", "ArkShopLogTransactions"),
+				mysql_conf.value("MysqlSSL", true),
+				mysql_conf.value("MysqlSSLVerify", false));
 		}
 		else
 		{
