@@ -35,8 +35,21 @@ namespace ArkShop::Store
 
 		const int points = Points::GetPoints(eos_id);
 
-		// Read every item and check its total quantity before taking any points
-		std::vector<std::pair<ItemSpec, int>> items;
+		UPrimalInventoryComponent* playerInventory = player_controller->GetPlayerInventory();
+		if (playerInventory == nullptr)
+		{
+			return false;
+		}
+
+		// Read every item, resolve its class and check its total quantity before taking any points
+		struct ResolvedItem
+		{
+			ItemSpec spec;
+			int total_amount;
+			UClass* item_class;
+		};
+
+		std::vector<ResolvedItem> items;
 		try
 		{
 			for (const auto& item : item_entry.value("Items", nlohmann::json::array()))
@@ -49,7 +62,17 @@ namespace ArkShop::Store
 					return false;
 				}
 
-				items.emplace_back(std::move(spec), total_amount);
+				FString fblueprint = spec.blueprint;
+				TSubclassOf<UObject> archetype;
+				UVictoryCore::StringReferenceToClass(&archetype, &fblueprint);
+				if (archetype.uClass == nullptr)
+				{
+					Log::GetLog()->error("({} {}) Shop item blueprint not found: {}", __FILE__, __FUNCTION__, spec.blueprint.ToString());
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+					return false;
+				}
+
+				items.push_back({ std::move(spec), total_amount, archetype.uClass });
 			}
 		}
 		catch (const std::exception& exception)
@@ -61,19 +84,13 @@ namespace ArkShop::Store
 
 		if (points >= final_price && Points::SpendPoints(final_price, eos_id))
 		{
-			for (const auto& [item, total_amount] : items)
+			for (const auto& [item, total_amount, itemClass] : items)
 			{
 				const float quality = item.quality;
 				const bool force_blueprint = item.force_blueprint;
 				const int armor = item.armor;
 				const int durability = item.durability;
 				const int damage = item.damage;
-
-				FString fblueprint = item.blueprint;
-
-				TSubclassOf<UObject> archetype;
-				UVictoryCore::StringReferenceToClass(&archetype, &fblueprint);
-				auto itemClass = archetype.uClass;
 
 				bool stacksInOne = false;
 				if (itemClass)
@@ -85,8 +102,6 @@ namespace ArkShop::Store
 					}
 				}
 
-				UPrimalInventoryComponent* playerInventory = player_controller->GetPlayerInventory();
-				if (playerInventory)
 				{
 					if (stacksInOne || force_blueprint)
 					{
@@ -94,8 +109,7 @@ namespace ArkShop::Store
 						for (int i = 0; i < total_amount; ++i)
 						{
 							TSubclassOf<UPrimalItem> itemClassRef(itemClass);
-							out_items.Add(
-								UPrimalItem::AddNewItem(
+							UPrimalItem* new_item = UPrimalItem::AddNewItem(
 									itemClassRef,
 									playerInventory,
 									false,
@@ -115,8 +129,10 @@ namespace ArkShop::Store
 									false,
 									false,
 									AsaApi::GetApiUtils().GetWorld()
-								)
-							);
+								);
+
+							if (new_item != nullptr)
+								out_items.Add(new_item);
 						}
 
 						ApplyItemStats(out_items, armor, durability, damage);
@@ -276,13 +292,19 @@ namespace ArkShop::Store
 		const int price = item_entry.value("Price", 0);
 		std::string class_name = item_entry.value("ClassName", "");
 
+		auto* cheatManager = static_cast<UShooterCheatManager*>(player_controller->CheatManagerField().Get());
+		if (cheatManager == nullptr)
+		{
+			Log::GetLog()->error("({} {}) No cheat manager for {}", __FILE__, __FUNCTION__, eos_id.ToString());
+			return false;
+		}
+
 		const int points = Points::GetPoints(eos_id);
 
 		if (points >= price && Points::SpendPoints(price, eos_id))
 		{
 			FString fclass_name(class_name.c_str());
 
-			auto* cheatManager = static_cast<UShooterCheatManager*>(player_controller->CheatManagerField().Get());
 			cheatManager->Summon(&fclass_name);
 
 			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
@@ -403,7 +425,11 @@ namespace ArkShop::Store
 			const int max_level = item_entry.value("MaxLevel", 999);
 
 			auto* primal_character = static_cast<APrimalCharacter*>(player_controller->GetPlayerCharacter());
-			UPrimalCharacterStatusComponent* char_component = primal_character->MyCharacterStatusComponentField();
+			UPrimalCharacterStatusComponent* char_component = primal_character ? primal_character->MyCharacterStatusComponentField() : nullptr;
+			if (char_component == nullptr)
+			{
+				return false;
+			}
 
 			const int level = char_component->BaseCharacterLevelField() + char_component->ExtraCharacterLevelField();
 			if (level < min_level || level > max_level)

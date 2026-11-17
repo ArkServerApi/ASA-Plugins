@@ -108,6 +108,9 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 	{
 		for (UPrimalItem* item : items)
 		{
+			if (item == nullptr)
+				continue;
+
 			bool updated = false;
 
 			auto ItemStatInfos = item->ItemStatInfosField();
@@ -261,9 +264,18 @@ FCustomItemData ArkShop::GetDinoCustomItemData(APrimalDinoCharacter* dino, UPrim
 	return customItemData;
 }
 
-void HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest)
+/**
+ * \brief Fits the Tek Stryder's head and chest attachments.
+ * \return False if an attachment couldn't be added; the dino has then been destroyed.
+ */
+bool HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest)
 {
-	if (stryderhead >= 0 && stryderhead < 3)
+	UPrimalInventoryComponent* inventory = dino->MyInventoryComponentField();
+	if (inventory == nullptr)
+		return true;
+
+	// Index 3 (Radar) was unreachable: the guard was < 3
+	if (stryderhead >= 0 && stryderhead < 4)
 	{
 		FString attachmentBP("");
 		switch (stryderhead)
@@ -282,14 +294,14 @@ void HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			break;
 		}
 
-		UPrimalItem* head = dino->MyInventoryComponentField()->GetEquippedItemOfType(EPrimalEquipmentType::Hat);
+		UPrimalItem* head = inventory->GetEquippedItemOfType(EPrimalEquipmentType::Hat);
 		if (head)
 		{
 			head->bForceDropDestruction().Set(true);
 			head->RemoveItemFromInventory(true, false);
 
 			UClass* Class = UVictoryCore::BPLoadClass(attachmentBP);
-			UPrimalItem* item = UPrimalItem::AddNewItem(Class, dino->MyInventoryComponentField(), true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			UPrimalItem* item = UPrimalItem::AddNewItem(Class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
 				FProperty* setHeadAttachment = dino->FindProperty(FName("set head attachment", EFindName::FNAME_Add));
@@ -303,7 +315,7 @@ void HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			else
 			{
 				dino->Destroy(false, false);
-				return;
+				return false;
 			}
 		}
 	}
@@ -327,14 +339,14 @@ void HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			break;
 		}
 
-		UPrimalItem* chest = dino->MyInventoryComponentField()->GetEquippedItemOfType(EPrimalEquipmentType::Shirt);
+		UPrimalItem* chest = inventory->GetEquippedItemOfType(EPrimalEquipmentType::Shirt);
 		if (chest)
 		{
 			chest->bForceDropDestruction().Set(true);
 			chest->RemoveItemFromInventory(true, false);
 
 			UClass* Class = UVictoryCore::BPLoadClass(attachmentBP);
-			UPrimalItem* item = UPrimalItem::AddNewItem(Class, dino->MyInventoryComponentField(), true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			UPrimalItem* item = UPrimalItem::AddNewItem(Class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
 				FProperty* setChestAttachment = dino->FindProperty(FName("set chest attachment", EFindName::FNAME_Add));
@@ -348,10 +360,12 @@ void HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			else
 			{
 				dino->Destroy(false, false);
-				return;
+				return false;
 			}
 		}
 	}
+
+	return true;
 }
 
 void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
@@ -406,7 +420,11 @@ bool ArkShop::GiveDino(AShooterPlayerController* player_controller, int level, b
 	if (dino)
 	{
 		if (fblueprint.Contains("Blueprint'/Game/Genesis2/Dinos/TekStrider/TekStrider_Character_BP.TekStrider_Character_BP'"))
-			HandleStryder(dino, stryderhead, stryderchest);
+		{
+			// A failed attachment destroys the dino, so it must not be used after that
+			if (!HandleStryder(dino, stryderhead, stryderchest))
+				return false;
+		}
 		else if (fblueprint.Contains("Blueprint'/Game/Extinction/Dinos/Gacha/Gacha_Character_BP.Gacha_Character_BP'"))
 			HandleGacha(dino, resourceOverrides);
 
@@ -423,7 +441,10 @@ bool ArkShop::GiveDino(AShooterPlayerController* player_controller, int level, b
 		{
 			FString fsaddleblueprint(saddleblueprint.c_str());
 			UClass* saddleClass = UVictoryCore::BPLoadClass(fsaddleblueprint);
-			saddle = UPrimalItem::AddNewItem(saddleClass, dino->MyInventoryComponentField(), true, false, 0, false, 0, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			if (saddleClass == nullptr)
+				Log::GetLog()->error("Saddle blueprint not found, dino given without it: {}", saddleblueprint);
+			else
+				saddle = UPrimalItem::AddNewItem(saddleClass, dino->MyInventoryComponentField(), true, false, 0, false, 0, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 		}
 
 		const FString cryo = FString(ArkShop::ConfigSection(ArkShop::config, "General").value("CryoItemPath", "Blueprint'/Game/Extinction/CoreBlueprints/Weapons/PrimalItem_WeaponEmptyCryopod.PrimalItem_WeaponEmptyCryopod'"));

@@ -30,7 +30,8 @@ namespace ArkShop::StoreSell
 			return false;
 		}
 
-		UPrimalInventoryComponent* inventory = player_controller->GetPlayerCharacter()->MyInventoryComponentField();
+		AShooterCharacter* character = player_controller->GetPlayerCharacter();
+		UPrimalInventoryComponent* inventory = character ? character->MyInventoryComponentField() : nullptr;
 		if (inventory == nullptr)
 		{
 			return false;

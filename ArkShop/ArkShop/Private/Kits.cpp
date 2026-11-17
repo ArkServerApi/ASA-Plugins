@@ -227,6 +227,11 @@ namespace ArkShop::Kits
 		const int max_level = kit_entry.value("MaxLevel", 999);
 
 		auto* primal_character = static_cast<APrimalCharacter*>(player_controller->GetPlayerCharacter());
+		if (primal_character == nullptr)
+		{
+			return false;
+		}
+
 		UPrimalCharacterStatusComponent* char_component = primal_character->MyCharacterStatusComponentField();
 		if (char_component == nullptr)
 		{
