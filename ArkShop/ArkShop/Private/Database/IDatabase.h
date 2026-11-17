@@ -2,6 +2,8 @@
 
 #include <API/Ark/Ark.h>
 
+#include <optional>
+
 class IDatabase
 {
 public:
@@ -17,7 +19,11 @@ public:
 
 	// Kits
 
-	virtual std::string GetPlayerKits(const FString& eos_id) = 0;
+	/**
+	 * \brief The player's kits JSON: "{}" when the player has no row or an empty value,
+	 * nullopt when the read failed. Callers must not save kit data they could not read.
+	 */
+	virtual std::optional<std::string> GetPlayerKits(const FString& eos_id) = 0;
 	virtual bool UpdatePlayerKits(const FString& eos_id, const std::string& kits_data) = 0;
 	virtual bool DeleteAllKits() = 0;
 

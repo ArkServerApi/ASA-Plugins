@@ -66,21 +66,24 @@ public:
 		return count != 0;
 	}
 
-	std::string GetPlayerKits(const FString& eos_id) override
+	std::optional<std::string> GetPlayerKits(const FString& eos_id) override
 	{
-		std::string kits_config = "{}";
-
 		try
 		{
+			std::string kits_config;
 			std::string eos_id_str = eos_id.ToString();
 			db_ << "SELECT Kits FROM Players WHERE EosId = ?;" << eos_id_str >> kits_config;
+			return kits_config;
 		}
-		catch (const sqlite::sqlite_exception& exception)
+		catch (const sqlite::errors::no_rows&)
+		{
+			return std::string("{}");
+		}
+		catch (const std::exception& exception)
 		{
 			Log::GetLog()->error("({} {}) Unexpected DB error {}", __FILE__, __FUNCTION__, exception.what());
+			return std::nullopt;
 		}
-
-		return kits_config;
 	}
 
 	bool UpdatePlayerKits(const FString& eos_id, const std::string& kits_data) override

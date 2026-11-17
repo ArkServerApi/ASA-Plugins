@@ -364,6 +364,7 @@
     "NoKits": "No available kits",
     "KitsLeft": "You have {0} {1} kits left",
     "NoKitsLeft": "You don't have {0} kits left",
+    "KitDataError": "<RichColor Color=\"1, 0, 0, 1\">Your kit data couldn't be read. Please tell an admin.</>",
     "CantGivePoints": "<RichColor Color=\"1, 0, 0, 1\">You can't give points to yourself</>",
     "RidingDino": "<RichColor Color=\"1, 0, 0, 1\">You can't buy this item while riding a dino</>",
     "SentPoints": "<RichColor Color=\"0, 1, 0, 1\">You have successfully sent {0} points to {1}</>",

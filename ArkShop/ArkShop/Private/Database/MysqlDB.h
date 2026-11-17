@@ -102,23 +102,22 @@ public:
 		}
 	}
 
-	std::string GetPlayerKits(const FString& eos_id) override
+	std::optional<std::string> GetPlayerKits(const FString& eos_id) override
 	{
-		std::string kits_config = "{}";
-
 		try
 		{
 			auto result = db_.query(fmt::format("SELECT Kits FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
 
 			// get_value leaves kits_config untouched when there is no row or the value is empty
+			std::string kits_config = "{}";
 			result.get_value(kits_config);
+			return kits_config;
 		}
 		catch (const std::exception& exception)
 		{
 			Log::GetLog()->error("({} {}) Unexpected DB error {}", __FILE__, __FUNCTION__, exception.what());
+			return std::nullopt;
 		}
-
-		return kits_config;
 	}
 
 	bool UpdatePlayerKits(const FString& eos_id, const std::string& kits_data) override
