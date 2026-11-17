@@ -166,6 +166,13 @@ namespace ArkShop::StoreSell
 
 	void ChatSell(AShooterPlayerController* player_controller, FString* message, int, int)
 	{
+		// Same checks as /buy and /kit
+		if (!IsStoreEnabled(player_controller))
+			return;
+
+		if (ShouldPreventStoreUse(player_controller))
+			return;
+
 		TArray<FString> parsed;
 		message->ParseIntoArray(parsed, L" ", true);
 
