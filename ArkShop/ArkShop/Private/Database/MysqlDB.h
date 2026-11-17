@@ -4,10 +4,18 @@
 
 #include "IDatabase.h"
 
+/**
+ * \brief MySQL / MariaDB backend.
+ *
+ * Every value goes to the server as a bound parameter of a prepared statement, never as text in the
+ * query, so nothing needs escaping. Only the table names (from the config) are part of the query text.
+ * Statements are prepared per call: no cached statement can go stale when the connection reconnects.
+ */
 class MySql : public IDatabase
 {
 public:
-	explicit MySql(std::string server, std::string username, std::string password, std::string db_name, std::string table_players, const int port, std::string table_log)
+	explicit MySql(std::string server, std::string username, std::string password, std::string db_name,
+		std::string table_players, const int port, std::string table_log)
 		: table_players_(move(table_players)), table_log_(move(table_log))
 	{
 		try
@@ -32,7 +40,7 @@ public:
 
 			ready_ = true;
 
-			result = db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
+			db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
 				"Id INT NOT NULL AUTO_INCREMENT,"
 				"EosId VARCHAR(50) NOT NULL,"
 				"Kits LONGTEXT NOT NULL,"
@@ -41,12 +49,7 @@ public:
 				"PRIMARY KEY(Id),"
 				"UNIQUE INDEX EosId_UNIQUE (EosId ASC));", table_players_));
 
-			if (!result)
-			{
-				Log::GetLog()->critical("({} {}) Failed to create table!", __FILE__, __FUNCTION__);
-			}
-
-			result = db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
+			db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
 				"Id INT NOT NULL AUTO_INCREMENT,"
 				"EosId VARCHAR(50) NOT NULL,"
 				"ItemName VARCHAR(255) NOT NULL,"
@@ -56,11 +59,6 @@ public:
 				"BuyerDate DATETIME DEFAULT CURRENT_TIMESTAMP,"
 				"PRIMARY KEY(Id),"
 				"INDEX idx_eosid (EosId ASC));", table_log_));
-
-			if (!result)
-			{
-				Log::GetLog()->critical("({} {}) Failed to create log transactions table!", __FILE__, __FUNCTION__);
-			}
 		}
 		catch (const std::exception& exception)
 		{
@@ -77,7 +75,8 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("INSERT INTO {} (EosId, Kits) VALUES ('{}', '{{}}')", table_players_, Esc(eos_id.ToString())));
+			Execute(fmt::format("INSERT INTO {} (EosId, Kits) VALUES (?, '{{}}');", table_players_), eos_id.ToString());
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -90,10 +89,9 @@ public:
 	{
 		try
 		{
-			auto result = db_.query(fmt::format("SELECT count(1) FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
-
-			int count = 0;
-			return result.get_value(count) && count > 0;
+			int64_t count = 0;
+			return QueryValue(count, fmt::format("SELECT count(1) FROM {} WHERE EosId = ?;", table_players_), eos_id.ToString())
+				&& count > 0;
 		}
 		catch (const std::exception& exception)
 		{
@@ -106,11 +104,13 @@ public:
 	{
 		try
 		{
-			auto result = db_.query(fmt::format("SELECT Kits FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
+			std::string kits_config;
+			if (!QueryValue(kits_config, fmt::format("SELECT Kits FROM {} WHERE EosId = ?;", table_players_), eos_id.ToString())
+				|| kits_config.empty())
+			{
+				return std::string("{}"); // no row, or an empty value
+			}
 
-			// get_value leaves kits_config untouched when there is no row or the value is empty
-			std::string kits_config = "{}";
-			result.get_value(kits_config);
 			return kits_config;
 		}
 		catch (const std::exception& exception)
@@ -124,7 +124,8 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Kits = '{}' WHERE EosId = '{}';", table_players_, Esc(kits_data), Esc(eos_id.ToString())));
+			Execute(fmt::format("UPDATE {} SET Kits = ? WHERE EosId = ?;", table_players_), kits_data, eos_id.ToString());
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -137,7 +138,8 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Kits = '{{}}';", table_players_));
+			Execute(fmt::format("UPDATE {} SET Kits = '{{}}';", table_players_));
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -148,30 +150,25 @@ public:
 
 	int GetPoints(const FString& eos_id) override
 	{
-		int points = 0;
-
 		try
 		{
-			auto result = db_.query(fmt::format("SELECT Points FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
-
-			// The templated get_value<int>() returns an uninitialised int when there is no row.
-			// This overload returns false instead and leaves the value at 0.
-			if (!result.get_value(points))
-				points = 0;
+			int points = 0;
+			QueryValue(points, fmt::format("SELECT Points FROM {} WHERE EosId = ?;", table_players_), eos_id.ToString());
+			return points; // 0 when there is no row
 		}
 		catch (const std::exception& exception)
 		{
 			Log::GetLog()->error("({} {}) Unexpected DB error {}", __FILE__, __FUNCTION__, exception.what());
+			return 0;
 		}
-
-		return points;
 	}
 
 	bool SetPoints(const FString& eos_id, int amount) override
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Points = {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
+			Execute(fmt::format("UPDATE {} SET Points = ? WHERE EosId = ?;", table_players_), amount, eos_id.ToString());
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -187,7 +184,8 @@ public:
 
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Points = Points + {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
+			Execute(fmt::format("UPDATE {} SET Points = Points + ? WHERE EosId = ?;", table_players_), amount, eos_id.ToString());
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -205,9 +203,9 @@ public:
 		{
 			// One statement checks and takes the points, so two servers (or a purchase and a trade)
 			// spending at the same time can't both pass a separate balance check and go negative
-			auto result = db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}' AND Points >= {};",
-				table_players_, amount, Esc(eos_id.ToString()), amount));
-			if (db_.affected_rows() != 1)
+			const auto changed = Execute(fmt::format("UPDATE {} SET Points = Points - ? WHERE EosId = ? AND Points >= ?;", table_players_),
+				amount, eos_id.ToString(), amount);
+			if (changed != 1)
 				return false; // not enough points, or no such player
 
 			// Counted only once the points were actually taken
@@ -228,7 +226,9 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET TotalSpent = GREATEST(CAST(TotalSpent AS SIGNED) + ({}), 0) WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
+			Execute(fmt::format("UPDATE {} SET TotalSpent = GREATEST(CAST(TotalSpent AS SIGNED) + ?, 0) WHERE EosId = ?;", table_players_),
+				amount, eos_id.ToString());
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -239,30 +239,25 @@ public:
 
 	int GetTotalSpent(const FString& eos_id) override
 	{
-		int points = 0;
-
 		try
 		{
-			auto result = db_.query(fmt::format("SELECT TotalSpent FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
-
-			// The templated get_value<int>() returns an uninitialised int when there is no row.
-			// This overload returns false instead and leaves the value at 0.
-			if (!result.get_value(points))
-				points = 0;
+			int total_spent = 0;
+			QueryValue(total_spent, fmt::format("SELECT TotalSpent FROM {} WHERE EosId = ?;", table_players_), eos_id.ToString());
+			return total_spent; // 0 when there is no row
 		}
 		catch (const std::exception& exception)
 		{
 			Log::GetLog()->error("({} {}) Unexpected DB error {}", __FILE__, __FUNCTION__, exception.what());
+			return 0;
 		}
-
-		return points;
 	}
 
 	bool DeleteAllPoints() override
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Points = 0;", table_players_));
+			Execute(fmt::format("UPDATE {} SET Points = 0;", table_players_));
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -275,9 +270,9 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format(
-				"INSERT INTO {} (EosId, ItemName, ItemAmount, TotalPrice, ServersId) VALUES ('{}', '{}', {}, {}, '{}');",
-				table_log_, Esc(eos_id.ToString()), Esc(item_name), item_amount, total_price, Esc(server_id)));
+			Execute(fmt::format("INSERT INTO {} (EosId, ItemName, ItemAmount, TotalPrice, ServersId) VALUES (?, ?, ?, ?, ?);", table_log_),
+				eos_id.ToString(), item_name, item_amount, total_price, server_id);
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -288,55 +283,52 @@ public:
 
 private:
 	/**
-	 * \brief Escapes a value for use inside '...' in a query.
+	 * \brief Prepares and runs a statement with the given values bound to its '?' placeholders.
 	 *
-	 * Uses the connector's mysql_real_escape_string, which follows the connection's character set and,
-	 * on MariaDB Connector/C, the server's NO_BACKSLASH_ESCAPES mode (quotes are doubled instead of
-	 * backslash-escaped), so the result is right for MariaDB and MySQL servers in either mode.
+	 * Throws on any error. Values are bound by reference, so temporaries passed in (eos_id.ToString())
+	 * stay alive until the statement has run. Returns the number of rows changed.
 	 */
-	std::string Esc(const std::string& in) const
+	template <typename... Args>
+	unsigned long long Execute(const std::string& sql, const Args&... args)
 	{
-		if (MYSQL* conn = db_.get_raw_connection())
-		{
-			std::string out(in.size() * 2 + 1, '\0');
-			const unsigned long len = mysql_real_escape_string(conn, out.data(), in.c_str(), static_cast<unsigned long>(in.size()));
-			if (len != static_cast<unsigned long>(-1))
-			{
-				out.resize(len);
-				return out;
-			}
+		daotk::mysql::prepared_stmt stmt(db_, sql);
+		if constexpr (sizeof...(Args) > 0)
+			stmt.bind_param(args...);
 
-			// Only MySQL 8+ client libraries refuse, and only when the server runs with NO_BACKSLASH_ESCAPES.
-			// In that mode backslashes are literal and a quote is escaped by doubling it.
-			std::string doubled;
-			doubled.reserve(in.size() + 8);
-			for (const char c : in)
-			{
-				doubled += c;
-				if (c == '\'')
-					doubled += c;
-			}
-			return doubled;
+		if (!stmt.execute())
+			throw std::runtime_error(stmt.error_message());
+
+		return stmt.affected_rows();
+	}
+
+	/**
+	 * \brief Prepares and runs a query and reads the first column of its first row into out.
+	 *
+	 * Throws on any error. Returns false, leaving out unchanged, if the query found no row.
+	 */
+	template <typename T, typename... Args>
+	bool QueryValue(T& out, const std::string& sql, const Args&... args)
+	{
+		daotk::mysql::prepared_stmt stmt(db_, sql);
+		if constexpr (sizeof...(Args) > 0)
+			stmt.bind_param(args...);
+
+		if (!stmt.execute())
+			throw std::runtime_error(stmt.error_message());
+
+		T value{};
+		stmt.bind_result(value);
+
+		if (!stmt.fetch())
+		{
+			if (stmt.error_code() != 0)
+				throw std::runtime_error(stmt.error_message());
+
+			return false; // no row
 		}
 
-		// No connection, so the query fails anyway; escape for the default mode
-		std::string out;
-		out.reserve(in.size() + 8);
-		for (const char c : in)
-		{
-			switch (c)
-			{
-			case '\0': out += "\\0"; break;
-			case '\n': out += "\\n"; break;
-			case '\r': out += "\\r"; break;
-			case '\\': out += "\\\\"; break;
-			case '\'': out += "\\'"; break;
-			case '"': out += "\\\""; break;
-			case '\x1a': out += "\\Z"; break;
-			default: out += c;
-			}
-		}
-		return out;
+		out = std::move(value);
+		return true;
 	}
 
 	daotk::mysql::connection db_;
