@@ -16,6 +16,10 @@ public:
 		try
 		{
 			db_.exec("PRAGMA journal_mode=WAL;");
+			// With WAL, NORMAL skips the flush to disk on every commit (it flushes at checkpoints instead).
+			// The database can't be corrupted by a crash or power loss; at worst the last few writes are lost.
+			// Group writes run on the game thread, so this keeps a slow disk from stalling the server on each one.
+			db_.exec("PRAGMA synchronous=NORMAL;");
 
 			db_.exec("create table if not exists Players ("
 				"Id integer primary key autoincrement not null,"
@@ -447,7 +451,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
@@ -704,7 +710,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else

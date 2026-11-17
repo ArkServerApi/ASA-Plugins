@@ -184,7 +184,7 @@ namespace Permissions
 		cmd.ParseIntoArray(parsed, L" ", true);
 
 		if (!parsed.IsValidIndex(3))
-			return "Wrong syntax, Should be AddPlayerToTimedGroup eos_id hours delayHours";
+			return "Wrong syntax, Should be Permissions.AddTimed <eos_id> <group> <hours> [delayHours]";
 
 		long secs = 0;
 		long delaySecs = 0;
@@ -206,7 +206,7 @@ namespace Permissions
 			return "Parsing error";
 		}
 		if (secs < 0 || delaySecs < 0) {
-			return "Wrong syntax, Should be AddPlayerToTimedGroup eos_id hours delayHours";
+			return "Wrong syntax, Should be Permissions.AddTimed <eos_id> <group> <hours> [delayHours]";
 		}
 
 		return AddPlayerToTimedGroup(eos_id, group, secs, delaySecs);
@@ -349,7 +349,7 @@ namespace Permissions
 		cmd.ParseIntoArray(parsed, L" ", true);
 
 		if (!parsed.IsValidIndex(3))
-			return "Wrong syntax, Should be AddTribeToTimedGroup tribeId hours delayHours";
+			return "Wrong syntax, Should be Permissions.AddTribeTimed <tribeId> <group> <hours> [delayHours]";
 
 		long secs = 0;
 		long delaySecs = 0;
@@ -372,7 +372,7 @@ namespace Permissions
 			return "Parsing error";
 		}
 		if (secs < 0 || delaySecs < 0) {
-			return "Wrong syntax, Should be AddTribeToTimedGroup tribeId hours delayHours";
+			return "Wrong syntax, Should be Permissions.AddTribeTimed <tribeId> <group> <hours> [delayHours]";
 		}
 
 		return AddTribeToTimedGroup(tribe_id, group, secs, delaySecs);

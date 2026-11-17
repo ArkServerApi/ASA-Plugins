@@ -478,7 +478,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
@@ -745,7 +747,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
