@@ -1,6 +1,7 @@
 #include <Points.h>
 #include <DBHelper.h>
 #include "ArkShop.h"
+#include "Guard.h"
 #include "ShopLog.h"
 #include "ArkShopUIHelper.h"
 
@@ -12,7 +13,7 @@ namespace ArkShop::Points
 	{
 		if (amount <= 0)
 		{
-			if (config.value("General", nlohmann::json::object()).value("TimedPointsReward", nlohmann::json::object()).value("AlwaysSendNotifications", false))
+			if (ConfigSection(ConfigSection(config, "General"), "TimedPointsReward").value("AlwaysSendNotifications", false))
 			{
 				AShooterPlayerController* player = AsaApi::GetApiUtils().FindPlayerFromEOSID(eos_id);
 				if (player != nullptr)
@@ -491,19 +492,19 @@ namespace ArkShop::Points
 	{
 		auto& commands = AsaApi::GetCommands();
 
-		commands.AddChatCommand(GetText("PointsCmd"), &PrintPoints);
-		commands.AddChatCommand(GetText("TradeCmd"), &Trade);
+		commands.AddChatCommand(GetText("PointsCmd"), Guard::Wrap<&PrintPoints>);
+		commands.AddChatCommand(GetText("TradeCmd"), Guard::Wrap<&Trade>);
 
-		commands.AddConsoleCommand("AddPoints", &AddPointsCmd);
-		commands.AddConsoleCommand("SetPoints", &SetPointsCmd);
-		commands.AddConsoleCommand("ChangePoints", &ChangePointsAmountCmd);
-		commands.AddConsoleCommand("GetPlayerPoints", &GetPlayerPointsCmd);
-		commands.AddConsoleCommand("ResetPoints", &ResetPointsCmd);
+		commands.AddConsoleCommand("AddPoints", Guard::Wrap<&AddPointsCmd>);
+		commands.AddConsoleCommand("SetPoints", Guard::Wrap<&SetPointsCmd>);
+		commands.AddConsoleCommand("ChangePoints", Guard::Wrap<&ChangePointsAmountCmd>);
+		commands.AddConsoleCommand("GetPlayerPoints", Guard::Wrap<&GetPlayerPointsCmd>);
+		commands.AddConsoleCommand("ResetPoints", Guard::Wrap<&ResetPointsCmd>);
 
-		commands.AddRconCommand("AddPoints", &AddPointsRcon);
-		commands.AddRconCommand("SetPoints", &SetPointsRcon);
-		commands.AddRconCommand("ChangePoints", &ChangePointsAmountRcon);
-		commands.AddRconCommand("GetPlayerPoints", &GetPlayerPointsRcon);
+		commands.AddRconCommand("AddPoints", Guard::Wrap<&AddPointsRcon>);
+		commands.AddRconCommand("SetPoints", Guard::Wrap<&SetPointsRcon>);
+		commands.AddRconCommand("ChangePoints", Guard::Wrap<&ChangePointsAmountRcon>);
+		commands.AddRconCommand("GetPlayerPoints", Guard::Wrap<&GetPlayerPointsRcon>);
 	}
 
 	void Unload()

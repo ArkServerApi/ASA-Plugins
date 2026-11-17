@@ -3,6 +3,7 @@
 #include <Points.h>
 
 #include "ArkShop.h"
+#include "Guard.h"
 #include "DBHelper.h"
 #include "ShopLog.h"
 #include <ArkShopUIHelper.h>
@@ -125,19 +126,19 @@ namespace ArkShop::StoreSell
 
 		if (DBHelper::IsPlayerExists(eos_id))
 		{
-			auto items_list = config.value("SellItems", nlohmann::json::object());
+			const auto& items_list = ConfigSection(config, "SellItems");
 
 			auto item_entry_iter = items_list.find(item_id.ToString());
-			if (item_entry_iter == items_list.end())
+			if (item_entry_iter == items_list.end() || !item_entry_iter->is_object())
 			{
 				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 					*GetText("WrongId"));
 				return false;
 			}
 
-			auto item_entry = item_entry_iter.value();
+			const auto& item_entry = item_entry_iter.value();
 
-			const std::string type = item_entry["Type"];
+			const std::string type = item_entry.value("Type", "");
 
 			if (type == "item")
 			{
@@ -222,11 +223,12 @@ namespace ArkShop::StoreSell
 			return;
 		}
 
-		auto items_list = config.value("SellItems", nlohmann::json::object());
+		const auto& items_list = ConfigSection(config, "SellItems");
 
-		const int items_per_page = config["General"].value("ItemsPerPage", 20);
-		const float display_time = config["General"].value("ShopDisplayTime", 15.0f);
-		const float text_size = config["General"].value("ShopTextSize", 1.3f);
+		const auto& general = ConfigSection(config, "General");
+		const int items_per_page = ItemsPerPage();
+		const float display_time = general.value("ShopDisplayTime", 15.0f);
+		const float text_size = general.value("ShopTextSize", 1.3f);
 
 		const unsigned start_index = page * items_per_page;
 		if (start_index >= items_list.size())
@@ -247,10 +249,11 @@ namespace ArkShop::StoreSell
 				break;
 			}
 
-			auto item = iter.value();
+			const auto& item = iter.value();
+			if (!item.is_object())
+				continue;
 
-			const int price = item["Price"];
-			const std::string type = item["Type"];
+			const int price = item.value("Price", 0);
 			const std::string description = item.value("Description", "No description");
 
 			store_str += FString::Format(*GetText("StoreListItem"), i + 1, description,
@@ -292,10 +295,10 @@ namespace ArkShop::StoreSell
 
 	void Init()
 	{
-		AsaApi::GetCommands().AddChatCommand(GetText("SellCmd"), &ChatSell);
-		AsaApi::GetCommands().AddChatCommand(GetText("ShopSellCmd"), &ShowItems);
+		AsaApi::GetCommands().AddChatCommand(GetText("SellCmd"), Guard::Wrap<&ChatSell>);
+		AsaApi::GetCommands().AddChatCommand(GetText("ShopSellCmd"), Guard::Wrap<&ShowItems>);
 
-		AsaApi::GetCommands().AddConsoleCommand(L"ListInvItems", &ListInvItemsCmd);
+		AsaApi::GetCommands().AddConsoleCommand(L"ListInvItems", Guard::Wrap<&ListInvItemsCmd>);
 	}
 
 	void Unload()

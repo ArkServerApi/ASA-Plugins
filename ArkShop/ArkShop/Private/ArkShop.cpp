@@ -2,6 +2,7 @@
 #include "Database/SqlLiteDB.h"
 
 #include "ArkShop.h"
+#include "Guard.h"
 
 #include <fstream>
 
@@ -425,15 +426,15 @@ bool ArkShop::GiveDino(AShooterPlayerController* player_controller, int level, b
 			saddle = UPrimalItem::AddNewItem(saddleClass, dino->MyInventoryComponentField(), true, false, 0, false, 0, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 		}
 
-		const FString cryo = FString(ArkShop::config["General"].value("CryoItemPath", "Blueprint'/Game/Extinction/CoreBlueprints/Weapons/PrimalItem_WeaponEmptyCryopod.PrimalItem_WeaponEmptyCryopod'"));
+		const FString cryo = FString(ArkShop::ConfigSection(ArkShop::config, "General").value("CryoItemPath", "Blueprint'/Game/Extinction/CoreBlueprints/Weapons/PrimalItem_WeaponEmptyCryopod.PrimalItem_WeaponEmptyCryopod'"));
 		TSubclassOf<UPrimalItem> cryoClass = UVictoryCore::BPLoadClass(cryo);
 
-		if (!PreventCryo && cryoClass.uClass != nullptr && ArkShop::config["General"].value("GiveDinosInCryopods", false))
+		if (!PreventCryo && cryoClass.uClass != nullptr && ArkShop::ConfigSection(ArkShop::config, "General").value("GiveDinosInCryopods", false))
 		{
 			UPrimalItem* item = UPrimalItem::AddNewItem(cryoClass, nullptr, false, false, 0, false, 0, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
-				if (ArkShop::config["General"].value("CryoLimitedTime", false))
+				if (ArkShop::ConfigSection(ArkShop::config, "General").value("CryoLimitedTime", false))
 					item->AddItemDurability((item->ItemDurabilityField() - 3600) * -1, false);
 
 				FCustomItemData customItemData = GetDinoCustomItemData(dino, saddle);
@@ -467,7 +468,7 @@ bool ArkShop::ShouldPreventStoreUse(AShooterPlayerController* player_controller)
 		AShooterCharacter* character = player_controller->GetPlayerCharacter();
 
 		//Noglin Buff Cache Controlling Player
-		if (config["General"].value("PreventUseNoglin", true) && !NoglinBuffClass.Get(false))
+		if (ConfigSection(config, "General").value("PreventUseNoglin", true) && !NoglinBuffClass.Get(false))
 		{
 			try
 			{
@@ -483,7 +484,7 @@ bool ArkShop::ShouldPreventStoreUse(AShooterPlayerController* player_controller)
 		}
 
 		////Noglin Buff Cache Controlled Player
-		if (config["General"].value("PreventUseNoglin", true) && !NoglinBuffClass2.Get(false))
+		if (ConfigSection(config, "General").value("PreventUseNoglin", true) && !NoglinBuffClass2.Get(false))
 		{
 			try
 			{
@@ -499,7 +500,7 @@ bool ArkShop::ShouldPreventStoreUse(AShooterPlayerController* player_controller)
 		}
 
 		////Noglin Buff Cache Controlled Dino
-		if (config["General"].value("PreventUseNoglin", true) && !NoglinBuffClass3.Get(false))
+		if (ConfigSection(config, "General").value("PreventUseNoglin", true) && !NoglinBuffClass3.Get(false))
 		{
 			try
 			{
@@ -514,13 +515,13 @@ bool ArkShop::ShouldPreventStoreUse(AShooterPlayerController* player_controller)
 			}
 		}
 
-		if (!preventBuying && config["General"].value("PreventUseNoglin", true) && (character->HasBuff(NoglinBuffClass.Get(false), true) || character->HasBuff(NoglinBuffClass2.Get(false), true) || character->HasBuff(NoglinBuffClass3.Get(false), true)))
+		if (!preventBuying && ConfigSection(config, "General").value("PreventUseNoglin", true) && (character->HasBuff(NoglinBuffClass.Get(false), true) || character->HasBuff(NoglinBuffClass2.Get(false), true) || character->HasBuff(NoglinBuffClass3.Get(false), true)))
 			preventBuying = true;
 
-		if (!preventBuying && config["General"].value("PreventUseUnconscious", true) && !character->IsConscious())
+		if (!preventBuying && ConfigSection(config, "General").value("PreventUseUnconscious", true) && !character->IsConscious())
 			preventBuying = true;
 
-		if (!preventBuying && config["General"].value("PreventUseHandcuffed", true) && character->CurrentWeaponField() && character->CurrentWeaponField()->AssociatedPrimalItemField())
+		if (!preventBuying && ConfigSection(config, "General").value("PreventUseHandcuffed", true) && character->CurrentWeaponField() && character->CurrentWeaponField()->AssociatedPrimalItemField())
 		{
 			FString WeaponName;
 			character->CurrentWeaponField()->AssociatedPrimalItemField()->GetItemName(&WeaponName, false, true, nullptr);
@@ -528,7 +529,7 @@ bool ArkShop::ShouldPreventStoreUse(AShooterPlayerController* player_controller)
 				preventBuying = true;
 		}
 
-		if (!preventBuying && config["General"].value("PreventUseCarried", true) && character->bIsCarried()())
+		if (!preventBuying && ConfigSection(config, "General").value("PreventUseCarried", true) && character->bIsCarried()())
 			preventBuying = true;
 	}
 
@@ -551,43 +552,55 @@ bool Hook_AShooterGameMode_HandleNewPlayer(AShooterGameMode* _this, AShooterPlay
 		}
 	}
 
-	const bool rewards_enabled = ArkShop::config["General"]["TimedPointsReward"]["Enabled"];
-	if (rewards_enabled)
+	// A missing or mistyped TimedPointsReward setting used to throw here, inside the login hook.
+	// The const lookups below also no longer insert empty keys into the live config.
+	try
 	{
-		const int interval = ArkShop::config["General"]["TimedPointsReward"]["Interval"];
+		const auto& timed_reward = ArkShop::ConfigSection(ArkShop::ConfigSection(ArkShop::config, "General"), "TimedPointsReward");
+		const bool rewards_enabled = timed_reward.value("Enabled", false);
+		const int interval = timed_reward.value("Interval", 0);
 
-		ArkShop::TimedRewards::Get().AddTask(
-			FString::Format("Points_{}", eos_id.ToString()), eos_id, [eos_id]()
-			{
-				auto groups_map = ArkShop::config["General"]["TimedPointsReward"]["Groups"];
-				const bool stack_rewards = ArkShop::config["General"]["TimedPointsReward"].value("StackRewards", false);
-				auto player_groups = Permissions::GetPlayerGroups(eos_id);
-
-				int high_points_amount = 0;
-				for (auto group_iter = groups_map.begin(); group_iter != groups_map.end(); ++group_iter)
+		if (rewards_enabled && interval > 0)
+		{
+			ArkShop::TimedRewards::Get().AddTask(
+				FString::Format("Points_{}", eos_id.ToString()), eos_id, [eos_id]()
 				{
-					const FString group_name(group_iter.key().c_str());
-					if (player_groups.Contains(group_name))
-					{
-						int points_amount = group_iter.value().value("Amount", 0);
+					const auto& timed_reward_config = ArkShop::ConfigSection(ArkShop::ConfigSection(ArkShop::config, "General"), "TimedPointsReward");
+					const auto& groups_map = ArkShop::ConfigSection(timed_reward_config, "Groups");
+					const bool stack_rewards = timed_reward_config.value("StackRewards", false);
+					auto player_groups = Permissions::GetPlayerGroups(eos_id);
 
-						if (stack_rewards)
-							high_points_amount += points_amount;
-						else
+					int high_points_amount = 0;
+					for (auto group_iter = groups_map.begin(); group_iter != groups_map.end(); ++group_iter)
+					{
+						const FString group_name(group_iter.key().c_str());
+						if (player_groups.Contains(group_name))
 						{
-							if (points_amount > high_points_amount)
-								high_points_amount = points_amount;
+							int points_amount = group_iter.value().value("Amount", 0);
+
+							if (stack_rewards)
+								high_points_amount += points_amount;
+							else
+							{
+								if (points_amount > high_points_amount)
+									high_points_amount = points_amount;
+							}
 						}
 					}
-				}
 
-				if (high_points_amount <= 0 && !ArkShop::config.value("General", nlohmann::json::object()).value("TimedPointsReward", nlohmann::json::object()).value("AlwaysSendNotifications", false))
-					return;
+					if (high_points_amount <= 0 && !timed_reward_config.value("AlwaysSendNotifications", false))
+						return;
 
-				ArkShop::Points::AddPoints(high_points_amount, eos_id);
-			},
-			interval);
+					ArkShop::Points::AddPoints(high_points_amount, eos_id);
+				},
+				interval);
+		}
 	}
+	catch (const std::exception& exception)
+	{
+		Log::GetLog()->error("({} {}) Couldn't start the timed points reward for {}: {}", __FILE__, __FUNCTION__, eos_id.ToString(), exception.what());
+	}
+
 	return AShooterGameMode_HandleNewPlayer_original(_this, new_player, player_data, player_character, is_from_login);
 }
 
@@ -615,6 +628,103 @@ FString ArkShop::GetText(const std::string& str, const std::string& fallback)
 	}
 
 	return FString(AsaApi::Tools::Utf8Decode(fallback));
+}
+
+const nlohmann::json& ArkShop::ConfigSection(const nlohmann::json& parent, const char* key)
+{
+	static const nlohmann::json empty = nlohmann::json::object();
+
+	if (!parent.is_object())
+		return empty;
+
+	const auto iter = parent.find(key);
+	return iter != parent.end() && iter->is_object() ? *iter : empty;
+}
+
+int ArkShop::ItemsPerPage()
+{
+	const auto& general = ConfigSection(config, "General");
+
+	const auto iter = general.find("ItemsPerPage");
+	if (iter == general.end() || !iter->is_number_integer() || iter->get<int>() <= 0)
+		return 20;
+
+	return iter->get<int>();
+}
+
+FString ArkShop::ConfigErrorText()
+{
+	return GetText("ConfigError", "<RichColor Color=\"1, 0, 0, 1\">This isn't set up correctly. Please tell an admin.</>");
+}
+
+ArkShop::ItemSpec ArkShop::ReadItemSpec(const nlohmann::json& item)
+{
+	ItemSpec spec;
+	spec.blueprint = FString(item.value("Blueprint", "").c_str());
+	spec.quality = item.value("Quality", 0.f);
+	spec.force_blueprint = item.value("ForceBlueprint", false);
+	spec.amount = item.value("Amount", 1);
+	spec.armor = item.value("Armor", 0);
+	spec.durability = item.value("Durability", 0);
+	spec.damage = item.value("Damage", 0);
+	return spec;
+}
+
+bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const FString& eos_id,
+	const nlohmann::json& entries, std::vector<ShopCommand>& out)
+{
+	out.clear();
+
+	try
+	{
+		const std::string eos_id_str = eos_id.ToString();
+		const auto player_id = AsaApi::GetApiUtils().GetPlayerID(player_controller);
+		const auto tribe_id = AsaApi::GetApiUtils().GetTribeID(player_controller);
+
+		for (const auto& entry : entries)
+		{
+			const std::string command = entry.value("Command", "");
+
+			ShopCommand shop_command;
+			shop_command.command = fmt::format(
+				command,
+				fmt::arg("eosid", eos_id_str),
+				fmt::arg("eos_id", eos_id_str),
+				fmt::arg("playerid", player_id),
+				fmt::arg("tribeid", tribe_id)
+			).c_str();
+			shop_command.exec_as_admin = entry.value("ExecuteAsAdmin", false);
+
+			out.push_back(std::move(shop_command));
+		}
+	}
+	catch (const std::exception& exception)
+	{
+		Log::GetLog()->error("Couldn't prepare the commands for {}: {}", eos_id.ToString(), exception.what());
+		out.clear();
+		return false;
+	}
+
+	return true;
+}
+
+void ArkShop::RunCommands(AShooterPlayerController* player_controller, const std::vector<ShopCommand>& commands)
+{
+	for (const auto& shop_command : commands)
+	{
+		FString fcommand = shop_command.command;
+
+		const bool was_admin = player_controller->bIsAdmin()();
+
+		if (!was_admin && shop_command.exec_as_admin)
+			player_controller->bIsAdmin() = true;
+
+		FString result;
+		player_controller->ConsoleCommand(&result, &fcommand, false);
+
+		if (!was_admin && shop_command.exec_as_admin)
+			player_controller->bIsAdmin() = false;
+	}
 }
 
 int ArkShop::GetMaxAmountPerCommand()
@@ -734,8 +844,9 @@ void ShowHelp(AShooterPlayerController* player_controller, FString* /*unused*/, 
 	const FString help = ArkShop::GetText("HelpMessage");
 	if (help != AsaApi::Tools::Utf8Decode("No message").c_str())
 	{
-		const float display_time = ArkShop::config["General"].value("ShopDisplayTime", 15.0f);
-		const float text_size = ArkShop::config["General"].value("ShopTextSize", 1.3f);
+		const auto& general = ArkShop::ConfigSection(ArkShop::config, "General");
+		const float display_time = general.value("ShopDisplayTime", 15.0f);
+		const float text_size = general.value("ShopTextSize", 1.3f);
 		AsaApi::GetApiUtils().SendNotification(player_controller, FColorList::Green, text_size, display_time, nullptr,
 			*help);
 	}
@@ -813,14 +924,14 @@ void Load()
 		const FString help = ArkShop::GetText("HelpCmd");
 		if (help != AsaApi::Tools::Utf8Decode("No message").c_str())
 		{
-			AsaApi::GetCommands().AddChatCommand(help, &ShowHelp);
+			AsaApi::GetCommands().AddChatCommand(help, ArkShop::Guard::Wrap<&ShowHelp>);
 		}
 
 		AsaApi::GetHooks().SetHook("AShooterGameMode.HandleNewPlayer_Implementation(AShooterPlayerController*,UPrimalPlayerData*,AShooterCharacter*,bool)", &Hook_AShooterGameMode_HandleNewPlayer, &AShooterGameMode_HandleNewPlayer_original);
 		AsaApi::GetHooks().SetHook("AShooterGameMode.Logout(AController*)", &Hook_AShooterGameMode_Logout, &AShooterGameMode_Logout_original);
 
-		AsaApi::GetCommands().AddConsoleCommand("ArkShop.Reload", &ReloadConfig);
-		AsaApi::GetCommands().AddRconCommand("ArkShop.Reload", &ReloadConfigRcon);
+		AsaApi::GetCommands().AddConsoleCommand("ArkShop.Reload", ArkShop::Guard::Wrap<&ReloadConfig>);
+		AsaApi::GetCommands().AddRconCommand("ArkShop.Reload", ArkShop::Guard::Wrap<&ReloadConfigRcon>);
 
 		// Registered last: only a fully loaded plugin should have a messaging manager
 		AsaApi::GetApiUtils().SetMessagingManager<AsaApiUtilsMessagingManager>();
