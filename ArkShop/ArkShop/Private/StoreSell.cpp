@@ -262,7 +262,7 @@ namespace ArkShop::StoreSell
 				continue;
 
 			const int price = item.value("Price", 0);
-			const std::string description = item.value("Description", "No description");
+			const std::wstring description = AsaApi::Tools::Utf8Decode(item.value("Description", "No description"));
 
 			store_str += FString::Format(*GetText("StoreListItem"), i + 1, description,
 				AsaApi::Tools::Utf8Decode(iter.key()),

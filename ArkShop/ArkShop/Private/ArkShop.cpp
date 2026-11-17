@@ -74,15 +74,30 @@ void ArkShop::PostToDiscord(const std::wstring log)
 	if (!ArkShop::discord_enabled || ArkShop::discord_webhook_url.IsEmpty())
 		return;
 
-	FString msg = L"{{\"content\":\"```stylus\\n{}```\",\"username\":\"{}\",\"avatar_url\":null}}";
-	FString output = FString::Format(*msg, log, ArkShop::discord_sender_name);
+	// Built as JSON rather than by text substitution, so a player name containing " or \ can't
+	// produce an invalid payload (Discord rejected it and the post was lost)
+	std::string body;
+	try
+	{
+		const nlohmann::json payload = {
+			{ "content", "```stylus\n" + AsaApi::Tools::Utf8Encode(log) + "```" },
+			{ "username", ArkShop::discord_sender_name },
+			{ "avatar_url", nullptr }
+		};
+		body = payload.dump();
+	}
+	catch (const std::exception& exception)
+	{
+		Log::GetLog()->error("({} {}) Couldn't build the Discord message: {}", __FILE__, __FUNCTION__, exception.what());
+		return;
+	}
 
 	auto myCallback = [](bool, std::string, std::unordered_map<std::string, std::string>) {};
 
 	bool result = API::Requests::Get().CreatePostRequest(
 		ArkShop::discord_webhook_url.ToString(),
 		myCallback,
-		API::Tools::Utf8Encode(*output),
+		body,
 		"application/json"
 	);
 }
@@ -392,7 +407,9 @@ void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
 	{
 		if (dino->ClassField()->HasProperty(resourceProduction))
 		{
-			auto* currentList = ((TArray<Gacha_ResourceStruct>*)(dino + resourceProduction->Offset_InternalField()));
+			// Byte offset: dino + offset on an APrimalDinoCharacter* would step in units of the class size
+			auto* currentList = reinterpret_cast<TArray<Gacha_ResourceStruct>*>(
+				reinterpret_cast<char*>(dino) + resourceProduction->Offset_InternalField());
 			if (currentList)
 			{
 				int counter = 0;
