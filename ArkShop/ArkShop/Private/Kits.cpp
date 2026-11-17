@@ -656,7 +656,7 @@ namespace ArkShop::Kits
 					if (!ChangeKitAmount(kit_name, amount, eos_id, senderPlatform))
 					{
 						// Kit data couldn't be read or saved: give the points back
-						Points::AddPoints(final_price, eos_id);
+						Points::RefundPoints(final_price, eos_id);
 						AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 							*GetText("RefundError"));
 

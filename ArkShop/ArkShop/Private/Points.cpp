@@ -62,6 +62,41 @@ namespace ArkShop::Points
 		return true;
 	}
 
+	bool RefundPoints(int amount, const FString& eos_id)
+	{
+		if (amount <= 0 || !database)
+			return false;
+
+		if (!database->AddPoints(eos_id, amount))
+			return false;
+
+		database->AddTotalSpent(eos_id, -amount);
+
+		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
+			ArkShopUI::UpdatePoints(eos_id, GetPoints(eos_id));
+
+		return true;
+	}
+
+	/**
+	 * \brief Takes back points given by a trade that failed: no message, and not counted as spent
+	 */
+	bool RevokePoints(int amount, const FString& eos_id)
+	{
+		if (amount <= 0 || !database)
+			return false;
+
+		if (!database->SpendPoints(eos_id, amount))
+			return false;
+
+		database->AddTotalSpent(eos_id, -amount);
+
+		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
+			ArkShopUI::UpdatePoints(eos_id, GetPoints(eos_id));
+
+		return true;
+	}
+
 	int GetPoints(const FString& eos_id)
 	{
 		return database ? database->GetPoints(eos_id) : 0;
@@ -186,15 +221,16 @@ namespace ArkShop::Points
 			}
 			else //if one of the operations failed, try to revert the other one
 			{
+				// Undo quietly: AddPoints would also send the "received points" message
 				if (pointsSubtracted == true) //undo the transaction
 				{
-					AddPoints(amount, sender_eos_id);
+					RefundPoints(amount, sender_eos_id);
 					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("RefundError"));
 				}
 				
 				if (pointsAdded == true) //undo the transaction
 				{
-					SpendPoints(amount, receiver_eos_id);
+					RevokePoints(amount, receiver_eos_id);
 					AsaApi::GetApiUtils().SendChatMessage(receiver_player, GetText("Sender"), *GetText("RefundError"));
 				}
 			}

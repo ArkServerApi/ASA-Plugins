@@ -183,18 +183,22 @@ public:
 			return false;
 		}
 
+		// Same as MySQL: count it as spent
+		AddTotalSpent(eos_id, amount);
+
 		return true;
 	}
 
+	/**
+	 * \brief Adds to TotalSpent (it used to overwrite it). A negative amount takes a refund off; never below 0.
+	 */
 	bool AddTotalSpent(const FString& eos_id, int amount) override
 	{
-		if (amount < 0)
-			return false;
-
 		try
 		{
 			std::string eos_id_str = eos_id.ToString();
-			db_ << "UPDATE Players SET TotalSpent = ? WHERE EosId = ?;" << amount << eos_id_str;
+			const long long change = amount;
+			db_ << "UPDATE Players SET TotalSpent = MAX(TotalSpent + ?, 0) WHERE EosId = ?;" << change << eos_id_str;
 		}
 		catch (const sqlite::sqlite_exception& exception)
 		{

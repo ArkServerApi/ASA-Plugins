@@ -33,6 +33,12 @@ namespace ArkShop::Points
 	int GetTotalSpent(const FString& eos_id);
 
 	/**
+	* \brief Gives back points taken for a purchase that failed: adds them without the "received points"
+	* message and takes them off TotalSpent. Not exported.
+	*/
+	bool RefundPoints(int amount, const FString& eos_id);
+
+	/**
 	* \brief Change points amount for the specific player
 	* \param eos_id Players steam id
 	* \param new_amount New amount of points

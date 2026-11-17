@@ -259,7 +259,7 @@ namespace ArkShop::Store
 		else
 		{
 			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("RefundError"));
-			Points::AddPoints(price, eos_id); //refund
+			Points::RefundPoints(price, eos_id); //refund
 		}
 
 		return success;

@@ -203,8 +203,12 @@ public:
 
 		try
 		{
+			if (!db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString()))))
+				return false;
+
+			// Counted only once the points were actually taken
 			AddTotalSpent(eos_id, amount);
-			return db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
+			return true;
 		}
 		catch (const std::exception& exception)
 		{
@@ -213,14 +217,14 @@ public:
 		}
 	}
 
+	/**
+	 * \brief Adds to TotalSpent. A negative amount takes a refund off; never below 0.
+	 */
 	bool AddTotalSpent(const FString& eos_id, int amount) override
 	{
-		if (amount < 0)
-			return false;
-
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET TotalSpent = TotalSpent+{} WHERE EosId = '{}'", table_players_, amount, Esc(eos_id.ToString())));
+			return db_.query(fmt::format("UPDATE {} SET TotalSpent = GREATEST(CAST(TotalSpent AS SIGNED) + ({}), 0) WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
