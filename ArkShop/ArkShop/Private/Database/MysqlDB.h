@@ -77,7 +77,7 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("INSERT INTO {} (EosId, Kits) VALUES ('{}', '{}')", table_players_, eos_id.ToString(), "{}"));
+			return db_.query(fmt::format("INSERT INTO {} (EosId, Kits) VALUES ('{}', '{{}}')", table_players_, Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
@@ -90,9 +90,10 @@ public:
 	{
 		try
 		{
-			const auto result = db_.query(fmt::format("SELECT count(1) FROM {} WHERE EosId = '{}';", table_players_, eos_id.ToString())).get_value<int>();
+			auto result = db_.query(fmt::format("SELECT count(1) FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
 
-			return result > 0;
+			int count = 0;
+			return result.get_value(count) && count > 0;
 		}
 		catch (const std::exception& exception)
 		{
@@ -107,7 +108,10 @@ public:
 
 		try
 		{
-			kits_config = db_.query(fmt::format("SELECT Kits FROM {} WHERE EosId = '{}';", table_players_, eos_id.ToString())).get_value<std::string>();
+			auto result = db_.query(fmt::format("SELECT Kits FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
+
+			// get_value leaves kits_config untouched when there is no row or the value is empty
+			result.get_value(kits_config);
 		}
 		catch (const std::exception& exception)
 		{
@@ -121,7 +125,7 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Kits = '{}' WHERE EosId = '{}';", table_players_, kits_data.c_str(), eos_id.ToString()));
+			return db_.query(fmt::format("UPDATE {} SET Kits = '{}' WHERE EosId = '{}';", table_players_, Esc(kits_data), Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
@@ -149,7 +153,12 @@ public:
 
 		try
 		{
-			points = db_.query(fmt::format("SELECT Points FROM {} WHERE EosId = '{}';", table_players_, eos_id.ToString())).get_value<int>();
+			auto result = db_.query(fmt::format("SELECT Points FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
+
+			// The templated get_value<int>() returns an uninitialised int when there is no row.
+			// This overload returns false instead and leaves the value at 0.
+			if (!result.get_value(points))
+				points = 0;
 		}
 		catch (const std::exception& exception)
 		{
@@ -163,7 +172,7 @@ public:
 	{
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Points = {} WHERE EosId = '{}';", table_players_, amount, eos_id.ToString()));
+			return db_.query(fmt::format("UPDATE {} SET Points = {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
@@ -179,7 +188,7 @@ public:
 
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET Points = Points + {} WHERE EosId = '{}';", table_players_, amount, eos_id.ToString()));
+			return db_.query(fmt::format("UPDATE {} SET Points = Points + {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
@@ -196,7 +205,7 @@ public:
 		try
 		{
 			AddTotalSpent(eos_id, amount);
-			return db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}';", table_players_, amount, eos_id.ToString()));
+			return db_.query(fmt::format("UPDATE {} SET Points = Points - {} WHERE EosId = '{}';", table_players_, amount, Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
@@ -212,7 +221,7 @@ public:
 
 		try
 		{
-			return db_.query(fmt::format("UPDATE {} SET TotalSpent = TotalSpent+{} WHERE EosId = '{}'", table_players_, amount, eos_id.ToString()));
+			return db_.query(fmt::format("UPDATE {} SET TotalSpent = TotalSpent+{} WHERE EosId = '{}'", table_players_, amount, Esc(eos_id.ToString())));
 		}
 		catch (const std::exception& exception)
 		{
@@ -227,7 +236,12 @@ public:
 
 		try
 		{
-			points = db_.query(fmt::format("SELECT TotalSpent FROM {} WHERE EosId = '{}';", table_players_, eos_id.ToString())).get_value<int>();
+			auto result = db_.query(fmt::format("SELECT TotalSpent FROM {} WHERE EosId = '{}';", table_players_, Esc(eos_id.ToString())));
+
+			// The templated get_value<int>() returns an uninitialised int when there is no row.
+			// This overload returns false instead and leaves the value at 0.
+			if (!result.get_value(points))
+				points = 0;
 		}
 		catch (const std::exception& exception)
 		{
@@ -256,7 +270,7 @@ public:
 		{
 			return db_.query(fmt::format(
 				"INSERT INTO {} (EosId, ItemName, ItemAmount, TotalPrice, ServersId) VALUES ('{}', '{}', {}, {}, '{}');",
-				table_log_, eos_id.ToString(), item_name, item_amount, total_price, server_id));
+				table_log_, Esc(eos_id.ToString()), Esc(item_name), item_amount, total_price, Esc(server_id)));
 		}
 		catch (const std::exception& exception)
 		{
@@ -266,6 +280,58 @@ public:
 	}
 
 private:
+	/**
+	 * \brief Escapes a value for use inside '...' in a query.
+	 *
+	 * Uses the connector's mysql_real_escape_string, which follows the connection's character set and,
+	 * on MariaDB Connector/C, the server's NO_BACKSLASH_ESCAPES mode (quotes are doubled instead of
+	 * backslash-escaped), so the result is right for MariaDB and MySQL servers in either mode.
+	 */
+	std::string Esc(const std::string& in) const
+	{
+		if (MYSQL* conn = db_.get_raw_connection())
+		{
+			std::string out(in.size() * 2 + 1, '\0');
+			const unsigned long len = mysql_real_escape_string(conn, out.data(), in.c_str(), static_cast<unsigned long>(in.size()));
+			if (len != static_cast<unsigned long>(-1))
+			{
+				out.resize(len);
+				return out;
+			}
+
+			// Only MySQL 8+ client libraries refuse, and only when the server runs with NO_BACKSLASH_ESCAPES.
+			// In that mode backslashes are literal and a quote is escaped by doubling it.
+			std::string doubled;
+			doubled.reserve(in.size() + 8);
+			for (const char c : in)
+			{
+				doubled += c;
+				if (c == '\'')
+					doubled += c;
+			}
+			return doubled;
+		}
+
+		// No connection, so the query fails anyway; escape for the default mode
+		std::string out;
+		out.reserve(in.size() + 8);
+		for (const char c : in)
+		{
+			switch (c)
+			{
+			case '\0': out += "\\0"; break;
+			case '\n': out += "\\n"; break;
+			case '\r': out += "\\r"; break;
+			case '\\': out += "\\\\"; break;
+			case '\'': out += "\\'"; break;
+			case '"': out += "\\\""; break;
+			case '\x1a': out += "\\Z"; break;
+			default: out += c;
+			}
+		}
+		return out;
+	}
+
 	daotk::mysql::connection db_;
 	bool ready_ = false;
 	std::string table_players_;
