@@ -70,10 +70,19 @@ namespace ArkShop::Points
 		if (!database->AddPoints(eos_id, amount))
 			return false;
 
-		database->AddTotalSpent(eos_id, -amount);
+		// Exported: the points are back at this point, so nothing after it may throw into the caller
+		try
+		{
+			database->AddTotalSpent(eos_id, -amount);
 
-		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
-			ArkShopUI::UpdatePoints(eos_id, GetPoints(eos_id));
+			if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
+				ArkShopUI::UpdatePoints(eos_id, GetPoints(eos_id));
+		}
+		catch (const std::exception& exception)
+		{
+			Log::GetLog()->error("({} {}) Refunded {} points to {}, but updating TotalSpent or the UI failed: {}", __FILE__, __FUNCTION__,
+				amount, eos_id.ToString(), exception.what());
+		}
 
 		return true;
 	}
@@ -104,6 +113,18 @@ namespace ArkShop::Points
 	}
 
 	// Chat callbacks
+
+	// Messages for a trade whose points couldn't be added to the receiver: the reason and the refund
+	// in one line. {0} is the amount, {1} the receiver.
+	FString TradeRefundedText()
+	{
+		return GetText("TradeRefunded", "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated. Your {0} points were returned.</>");
+	}
+
+	FString TradeRefundFailedText()
+	{
+		return GetText("TradeRefundFailed", "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated, and your {0} points couldn't be returned. Please tell an admin.</>");
+	}
 
 	/**
 	 * \brief Send points to the other player (using character name)
@@ -190,9 +211,22 @@ namespace ArkShop::Points
 
 			if (!AddPoints(amount, receiver_eos_id))
 			{
-				// Undo quietly: AddPoints would also send the "received points" message
-				RefundPoints(amount, sender_eos_id);
-				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("RefundError"));
+				const FString failed_receiver_name = AsaApi::GetApiUtils().GetCharacterName(receiver_player);
+
+				// Undo quietly: AddPoints would also send the "received points" message. One message tells the
+				// sender why the trade failed and whether the points came back.
+				if (RefundPoints(amount, sender_eos_id))
+				{
+					Log::GetLog()->error("({} {}) Couldn't add {} points to {}; refunded to {}", __FILE__, __FUNCTION__,
+						amount, receiver_eos_id.ToString(), sender_eos_id.ToString());
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *TradeRefundedText(), amount, *failed_receiver_name);
+				}
+				else
+				{
+					Log::GetLog()->error("({} {}) Couldn't add {} points to {}, and the refund to {} failed too", __FILE__, __FUNCTION__,
+						amount, receiver_eos_id.ToString(), sender_eos_id.ToString());
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *TradeRefundFailedText(), amount, *failed_receiver_name);
+				}
 				return;
 			}
 

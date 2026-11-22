@@ -401,6 +401,8 @@
     "ShopMessage": "Usage: /buy id amount",
     "HelpMessage": "This is shop help message",
     "RefundError": "Points refunded due to an error",
+    "TradeRefunded": "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated. Your {0} points were returned.</>",
+    "TradeRefundFailed": "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated, and your {0} points couldn't be returned. Please tell an admin.</>",
     "ShopFindCmd": "/shopfind",
     "ShopFindUsage": "Usage: /shopfind searchterm",
     "ShopFindNotFound": "No items matched your search",

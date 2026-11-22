@@ -34,9 +34,9 @@ namespace ArkShop::Points
 
 	/**
 	* \brief Gives back points taken for a purchase that failed: adds them without the "received points"
-	* message and takes them off TotalSpent. Not exported.
+	* message and takes them off TotalSpent. Exported so ArkShopUI can undo a cross-map trade quietly.
 	*/
-	bool RefundPoints(int amount, const FString& eos_id);
+	SHOP_API bool RefundPoints(int amount, const FString& eos_id);
 
 	/**
 	* \brief Change points amount for the specific player
