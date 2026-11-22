@@ -67,6 +67,7 @@
     <ClInclude Include="Private\Database\IDatabase.h" />
     <ClInclude Include="Private\Database\MysqlDB.h" />
     <ClInclude Include="Private\Database\SqlLiteDB.h" />
+    <ClInclude Include="Private\ExplorerNotes.h" />
     <ClInclude Include="Private\Guard.h" />
     <ClInclude Include="Private\Helpers.h" />
     <ClInclude Include="Private\json.hpp" />
@@ -85,6 +86,7 @@
   <ItemGroup>
     <ClCompile Include="Private\ArkShop.cpp" />
     <ClCompile Include="Private\DBHelper.cpp" />
+    <ClCompile Include="Private\ExplorerNotes.cpp" />
     <ClCompile Include="Private\Kits.cpp" />
     <ClCompile Include="Private\Points.cpp" />
     <ClCompile Include="Private\Database\sqlite3.c" />
