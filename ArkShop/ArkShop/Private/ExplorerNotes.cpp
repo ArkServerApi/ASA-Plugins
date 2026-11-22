@@ -95,6 +95,8 @@ namespace ArkShop::ExplorerNotes
 							Log::GetLog()->warn("Explorer note '{}' is not known to this server build; not given to {}", name, iter->first);
 						else
 						{
+							Log::GetLog()->info("Explorer note '{}' is index {} ({} the {} indexed notes); giving it to {}",
+								name, index, index < note_count ? "within" : "past", note_count, iter->first);
 							step.push_back(index);
 							if (per_map.names.count(name) != 0)
 								step_per_map.insert(index);
