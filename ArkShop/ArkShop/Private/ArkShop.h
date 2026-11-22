@@ -62,6 +62,9 @@ namespace ArkShop
 	{
 		FString command;
 		bool exec_as_admin = false;
+		// An entry with "ExplorerNote" instead of "Command": the note is unlocked for the player directly.
+		// The GiveExplorerNote cheat doesn't run for non-admin players, even with ExecuteAsAdmin.
+		int explorer_note = -1;
 	};
 
 	/**

@@ -721,6 +721,16 @@ bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const F
 
 		for (const auto& entry : entries)
 		{
+			if (entry.is_object() && entry.contains("ExplorerNote"))
+			{
+				ShopCommand note_command;
+				note_command.explorer_note = entry.at("ExplorerNote").get<int>();
+				if (note_command.explorer_note < 0)
+					throw std::invalid_argument("ExplorerNote must be 0 or more");
+				out.push_back(std::move(note_command));
+				continue;
+			}
+
 			const std::string command = entry.value("Command", "");
 
 			ShopCommand shop_command;
@@ -750,6 +760,13 @@ void ArkShop::RunCommands(AShooterPlayerController* player_controller, const std
 {
 	for (const auto& shop_command : commands)
 	{
+		if (shop_command.explorer_note >= 0)
+		{
+			// Shows the note to the player and saves it to their player data
+			player_controller->UnlockExplorerNote(shop_command.explorer_note, true, true);
+			continue;
+		}
+
 		FString fcommand = shop_command.command;
 
 		const bool was_admin = player_controller->bIsAdmin()();

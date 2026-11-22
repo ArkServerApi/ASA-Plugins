@@ -172,6 +172,10 @@
         {
           "Command": "GiveEngrams",
           "DisplayAs": "Gives you all engram unlocks" //Only used in the Shop UI to display instead of the command itself
+        },
+        {
+          "ExplorerNote": 6, //Instead of "Command": unlocks this explorer note (dossier) for the player. Works for non-admin players, unlike the GiveExplorerNote cheat, which ExecuteAsAdmin can't run for them
+          "DisplayAs": "Allosaurus Dossier"
         }
       ]
     },
