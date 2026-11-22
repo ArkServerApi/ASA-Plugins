@@ -501,6 +501,15 @@ namespace ArkShop::Store
 		catch (const std::exception& exception)
 		{
 			Log::GetLog()->error("({} {}) Unexpected error buying '{}': {}", __FILE__, __FUNCTION__, item_id.ToString(), exception.what());
+			// Tell the player instead of leaving the purchase silent; nothing was spent before the throw.
+			try
+			{
+				if (player_controller)
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+			}
+			catch (...)
+			{
+			}
 			return false;
 		}
 	}
