@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <deque>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "ArkShop.h"
 
@@ -32,6 +33,31 @@ namespace ArkShop::ExplorerNotes
 			return std::clamp(value->get<int>(), 1, 100);
 		}
 
+		// Notes the server records itself, per map (Lost Colony, Dear Jane), from the config's
+		// PerMapExplorerNotes: indices and named notes. The game data has these as bitfields on each
+		// entry (bIsLostColony), but the entry struct's size isn't known here, so the list is in the config.
+		struct PerMapNotes
+		{
+			std::unordered_set<int> indices;
+			std::unordered_set<std::string> names;
+		};
+
+		PerMapNotes ReadPerMapNotes()
+		{
+			PerMapNotes per_map;
+			const auto list = config.find("PerMapExplorerNotes");
+			if (list == config.end() || !list->is_array())
+				return per_map;
+			for (const auto& note : *list)
+			{
+				if (note.is_number_integer())
+					per_map.indices.insert(note.get<int>());
+				else if (note.is_string())
+					per_map.names.insert(note.get<std::string>());
+			}
+			return per_map;
+		}
+
 		void Tick()
 		{
 			try
@@ -45,6 +71,7 @@ namespace ArkShop::ExplorerNotes
 
 				const int note_count = game_data->ExplorerNoteEntriesField().Num();
 				const int per_second = NotesPerSecond();
+				const PerMapNotes per_map = ReadPerMapNotes();
 
 				for (auto iter = pending.begin(); iter != pending.end();)
 				{
@@ -58,6 +85,7 @@ namespace ArkShop::ExplorerNotes
 
 					PendingNotes& notes = iter->second;
 					std::vector<int> step;
+					std::unordered_set<int> step_per_map;
 					while (static_cast<int>(step.size()) < per_second && !notes.names.empty())
 					{
 						const std::string name = notes.names.front();
@@ -66,7 +94,11 @@ namespace ArkShop::ExplorerNotes
 						if (index < 0)
 							Log::GetLog()->warn("Explorer note '{}' is not known to this server build; not given to {}", name, iter->first);
 						else
+						{
 							step.push_back(index);
+							if (per_map.names.count(name) != 0)
+								step_per_map.insert(index);
+						}
 					}
 					while (static_cast<int>(step.size()) < per_second && !notes.indices.empty())
 					{
@@ -75,7 +107,11 @@ namespace ArkShop::ExplorerNotes
 						if (index >= note_count)
 							Log::GetLog()->warn("Explorer note {} is past the end of this server's list ({} notes); not given to {}", index, note_count, iter->first);
 						else
+						{
 							step.push_back(index);
+							if (per_map.indices.count(index) != 0)
+								step_per_map.insert(index);
+						}
 					}
 
 					// Global explorer notes are kept in the player's own local profile, so the client does the
@@ -86,7 +122,14 @@ namespace ArkShop::ExplorerNotes
 					for (std::size_t i = 0; i < step.size(); ++i)
 					{
 						// Save the player's data once per step, with its last note, rather than once per note
-						player->ClientUnlockExplorerNote(step[i], show, i + 1 == step.size());
+						const bool save = i + 1 == step.size();
+						// Per-map notes are recorded on the server, in the player's data for this map. Saved each
+						// time: there are few of them, and a step's last note may be a global one.
+						// true: no explorer note XP buff for a note that was bought or given.
+						if (step_per_map.count(step[i]) != 0)
+							player->ServerUnlockPerMapExplorerNote_Implementation(step[i], true, true);
+						else
+							player->ClientUnlockExplorerNote(step[i], show, save);
 					}
 
 					if (notes.indices.empty() && notes.names.empty())
