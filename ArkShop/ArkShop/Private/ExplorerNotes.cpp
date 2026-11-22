@@ -78,11 +78,15 @@ namespace ArkShop::ExplorerNotes
 							step.push_back(index);
 					}
 
+					// Global explorer notes are kept in the player's own local profile, so the client does the
+					// unlocking: a note chest calls UnlockExplorerNote on the locally controlled player.
+					// Calling it on the server does nothing; ClientUnlockExplorerNote asks the client to do it.
+					// One RPC per note, which is why a whole set at once can crash the client.
 					const bool show = notes.show_note && step.size() == 1;
 					for (std::size_t i = 0; i < step.size(); ++i)
 					{
 						// Save the player's data once per step, with its last note, rather than once per note
-						player->UnlockExplorerNote(step[i], show, i + 1 == step.size());
+						player->ClientUnlockExplorerNote(step[i], show, i + 1 == step.size());
 					}
 
 					if (notes.indices.empty() && notes.names.empty())
