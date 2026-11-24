@@ -738,6 +738,110 @@ void ArkShop::AddExplorerNoteSet(const std::string& set_name, ShopCommand& out)
 		AddExplorerNote(note, out);
 }
 
+bool ArkShop::ResolveItems(AShooterPlayerController* player_controller, const nlohmann::json& entry, const char* key,
+	int amount, std::vector<ResolvedItem>& out)
+{
+	out.clear();
+
+	try
+	{
+		const nlohmann::json entries = entry.value(key, nlohmann::json::array());
+		if (!entries.is_array())
+		{
+			throw std::runtime_error("the item list isn't an array");
+		}
+
+		for (const auto& item : entries)
+		{
+			ItemSpec spec = ReadItemSpec(item);
+
+			int total_amount;
+			if (!ArkShop::Tools::MultiplyAmount(spec.amount, amount, total_amount))
+			{
+				return false;
+			}
+
+			FString fblueprint = spec.blueprint;
+			TSubclassOf<UObject> archetype;
+			UVictoryCore::StringReferenceToClass(&archetype, &fblueprint);
+			if (archetype.uClass == nullptr)
+			{
+				Log::GetLog()->error("({} {}) Item blueprint not found: {}", __FILE__, __FUNCTION__, spec.blueprint.ToString());
+				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+				return false;
+			}
+
+			out.push_back({ std::move(spec), total_amount, archetype.uClass });
+		}
+	}
+	catch (const std::exception& exception)
+	{
+		Log::GetLog()->error("({} {}) Item list has an invalid entry: {}", __FILE__, __FUNCTION__, exception.what());
+		AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+		return false;
+	}
+
+	return true;
+}
+
+void ArkShop::GiveItems(UPrimalInventoryComponent* inventory, const std::vector<ResolvedItem>& items)
+{
+	for (const auto& [item, total_amount, itemClass] : items)
+	{
+		const float quality = item.quality;
+		const bool force_blueprint = item.force_blueprint;
+
+		bool stacksInOne = false;
+		if (itemClass)
+		{
+			UPrimalItem* itemCDO = static_cast<UPrimalItem*>(itemClass->GetDefaultObject(true));
+			if (itemCDO)
+			{
+				stacksInOne = itemCDO->GetMaxItemQuantity(AsaApi::GetApiUtils().GetWorld()) <= 1;
+			}
+		}
+
+		if (stacksInOne || force_blueprint)
+		{
+			TArray<UPrimalItem*> out_items{};
+			for (int i = 0; i < total_amount; ++i)
+			{
+				TSubclassOf<UPrimalItem> itemClassRef(itemClass);
+				UPrimalItem* new_item = UPrimalItem::AddNewItem(
+					itemClassRef,
+					inventory,
+					false,
+					false,
+					quality,
+					!force_blueprint,
+					1,
+					force_blueprint,
+					0,
+					false,
+					nullptr,
+					0,
+					false,
+					false,
+					true,
+					false,
+					false,
+					false,
+					AsaApi::GetApiUtils().GetWorld()
+				);
+
+				if (new_item != nullptr)
+					out_items.Add(new_item);
+			}
+
+			ApplyItemStats(out_items, item.armor, item.durability, item.damage);
+		}
+		else
+		{
+			inventory->IncrementItemTemplateQuantity(itemClass, total_amount, true, force_blueprint, nullptr, nullptr, false, false, false, false, true, false, false, false, false, false, nullptr);
+		}
+	}
+}
+
 bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const FString& eos_id,
 	const nlohmann::json& entries, std::vector<ShopCommand>& out)
 {

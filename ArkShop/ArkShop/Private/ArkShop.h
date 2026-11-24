@@ -60,6 +60,32 @@ namespace ArkShop
 	void AddExplorerNoteSet(const std::string& set_name, ShopCommand& out);
 
 	/**
+	 * \brief An item ready to give: its entry, the quantity for the whole purchase or sale, and its loaded class
+	 */
+	struct ResolvedItem
+	{
+		ItemSpec spec;
+		int total_amount = 0;
+		UClass* item_class = nullptr;
+	};
+
+	/**
+	 * \brief Reads the item list under key in entry (missing = no items), multiplies each Amount by amount
+	 * and loads each class.
+	 *
+	 * Call before taking anything from the player. Returns false if an entry can't be read, its quantity
+	 * doesn't fit, or its blueprint isn't found; the reason is logged and, for an entry or blueprint
+	 * problem, the player gets ConfigError.
+	 */
+	bool ResolveItems(AShooterPlayerController* player_controller, const nlohmann::json& entry, const char* key,
+		int amount, std::vector<ResolvedItem>& out);
+
+	/**
+	 * \brief Gives resolved items to an inventory, with their Armor, Durability and Damage applied
+	 */
+	void GiveItems(UPrimalInventoryComponent* inventory, const std::vector<ResolvedItem>& items);
+
+	/**
 	 * \brief A console command of a shop entry or kit, already formatted for the player
 	 */
 	struct ShopCommand

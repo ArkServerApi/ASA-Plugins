@@ -42,107 +42,15 @@ namespace ArkShop::Store
 		}
 
 		// Read every item, resolve its class and check its total quantity before taking any points
-		struct ResolvedItem
-		{
-			ItemSpec spec;
-			int total_amount;
-			UClass* item_class;
-		};
-
 		std::vector<ResolvedItem> items;
-		try
+		if (!ResolveItems(player_controller, item_entry, "Items", amount, items))
 		{
-			for (const auto& item : item_entry.value("Items", nlohmann::json::array()))
-			{
-				ItemSpec spec = ReadItemSpec(item);
-
-				int total_amount;
-				if (!ArkShop::Tools::MultiplyAmount(spec.amount, amount, total_amount))
-				{
-					return false;
-				}
-
-				FString fblueprint = spec.blueprint;
-				TSubclassOf<UObject> archetype;
-				UVictoryCore::StringReferenceToClass(&archetype, &fblueprint);
-				if (archetype.uClass == nullptr)
-				{
-					Log::GetLog()->error("({} {}) Shop item blueprint not found: {}", __FILE__, __FUNCTION__, spec.blueprint.ToString());
-					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
-					return false;
-				}
-
-				items.push_back({ std::move(spec), total_amount, archetype.uClass });
-			}
-		}
-		catch (const std::exception& exception)
-		{
-			Log::GetLog()->error("({} {}) Shop item has an invalid entry: {}", __FILE__, __FUNCTION__, exception.what());
-			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
 			return false;
 		}
 
 		if (points >= final_price && Points::SpendPoints(final_price, eos_id))
 		{
-			for (const auto& [item, total_amount, itemClass] : items)
-			{
-				const float quality = item.quality;
-				const bool force_blueprint = item.force_blueprint;
-				const int armor = item.armor;
-				const int durability = item.durability;
-				const int damage = item.damage;
-
-				bool stacksInOne = false;
-				if (itemClass)
-				{
-					UPrimalItem* itemCDO = static_cast<UPrimalItem*>(itemClass->GetDefaultObject(true));
-					if (itemCDO)
-					{
-						stacksInOne = itemCDO->GetMaxItemQuantity(AsaApi::GetApiUtils().GetWorld()) <= 1;
-					}
-				}
-
-				{
-					if (stacksInOne || force_blueprint)
-					{
-						TArray<UPrimalItem*> out_items{};
-						for (int i = 0; i < total_amount; ++i)
-						{
-							TSubclassOf<UPrimalItem> itemClassRef(itemClass);
-							UPrimalItem* new_item = UPrimalItem::AddNewItem(
-									itemClassRef,
-									playerInventory,
-									false,
-									false,
-									quality,
-									!force_blueprint,
-									1,
-									force_blueprint,
-									0,
-									false,
-									nullptr,
-									0,
-									false,
-									false,
-									true,
-									false,
-									false,
-									false,
-									AsaApi::GetApiUtils().GetWorld()
-								);
-
-							if (new_item != nullptr)
-								out_items.Add(new_item);
-						}
-
-						ApplyItemStats(out_items, armor, durability, damage);
-					}
-					else
-					{
-						playerInventory->IncrementItemTemplateQuantity(itemClass, total_amount, true, force_blueprint, nullptr, nullptr, false, false, false, false, true, false, false, false, false, false, nullptr);
-					}
-				}
-			}
+			GiveItems(playerInventory, items);
 
 			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 				*GetText("BoughtItem"));

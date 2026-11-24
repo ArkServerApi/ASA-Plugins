@@ -362,6 +362,21 @@
       "Price": 10,
       "Amount": 100,
       "Blueprint": "Blueprint'/Game/Mods/Stack50/Resources/PrimalItemResource_Stone_Child.PrimalItemResource_Stone_Child'"
+    },
+    "ingots": {
+      "Type": "item",
+      "Description": "200x metal for 20x metal ingot",
+      "Price": 0, // Points paid out; 0 allowed when "Gives" is set
+      "Amount": 200,
+      "Blueprint": "Blueprint'/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_Metal.PrimalItemResource_Metal'",
+      "Gives": [ // Items given in exchange, same fields as a shop item's "Items"
+        {
+          "Blueprint": "Blueprint'/Game/PrimalEarth/CoreBlueprints/Resources/PrimalItemResource_MetalIngot.PrimalItemResource_MetalIngot'",
+          "Amount": 20,
+          "Quality": 0,
+          "ForceBlueprint": false
+        }
+      ]
     }
   },
   "PerMapExplorerNotes": [1291, 1292, 1293, 1294, 1295, 1296, 1297, 1298, 1299, 1300, 1301, 1302, 1303, 1304, 1305, 1306, 1307, 1308, 1309, 1310, 1311, 1312, 1313, 1314, 1315, 1316, 1317, 1318, 1319, 1320, 1321, 1322, 1323, 1324, 1325, 1326, 1327, 1328, 1329, 1330, 1331, 1332, 1333, 1334, 1335, 1336, 1337, 1338, 1339, "DEARJANE_EXP_NOTE_1", "DEARJANE_EXP_NOTE_2", "DEARJANE_EXP_NOTE_3", "DEARJANE_EXP_NOTE_4", "DEARJANE_EXP_NOTE_5", "DEARJANE_EXP_NOTE_6", "DEARJANE_EXP_NOTE_7"], //Notes the server records per map (Lost Colony and Dear Jane), unlocked with ServerUnlockPerMapExplorerNote instead of on the client. Generated from the game data (bIsLostColony) plus the named Dear Jane notes
