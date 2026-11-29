@@ -36,6 +36,29 @@ namespace ArkShop::Kits
 		return iter != kits.end() && iter->is_object() ? &*iter : nullptr;
 	}
 
+	bool HasEntries(const nlohmann::json& kit_entry, const char* key)
+	{
+		const auto iter = kit_entry.find(key);
+		return iter != kit_entry.end() && iter->is_array() && !iter->empty();
+	}
+
+	/**
+	 * \brief True when a kit has no Items, Dinos or Commands, so redeeming it would give nothing
+	 */
+	bool KitGivesNothing(const nlohmann::json& kit_entry)
+	{
+		return !HasEntries(kit_entry, "Items") && !HasEntries(kit_entry, "Dinos") && !HasEntries(kit_entry, "Commands");
+	}
+
+	void WarnEmptyKits()
+	{
+		for (const auto& [kit_name, kit_entry] : KitsConfig().items())
+		{
+			if (kit_entry.is_object() && KitGivesNothing(kit_entry))
+				Log::GetLog()->warn("Kit '{}' has nothing to give (no Items, Dinos or Commands); buying and redeeming it give ConfigError", kit_name);
+		}
+	}
+
 	/**
 	 * \brief Returns kits info of specific player, or nullopt if it couldn't be read.
 	 *
@@ -309,6 +332,12 @@ namespace ArkShop::Kits
 	bool PrepareKit(AShooterPlayerController* player_controller, const FString& eos_id, const std::string& kit_name,
 		const nlohmann::json& kit_entry, PreparedKit& out)
 	{
+		if (KitGivesNothing(kit_entry))
+		{
+			Log::GetLog()->error("({} {}) Kit '{}' has nothing to give (no Items, Dinos or Commands)", __FILE__, __FUNCTION__, kit_name);
+			return false;
+		}
+
 		try
 		{
 			for (const auto& item : kit_entry.value("Items", nlohmann::json::array()))
@@ -656,6 +685,14 @@ namespace ArkShop::Kits
 				{
 					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 						*GetText("CantBuyKit"));
+					return;
+				}
+
+				// Refused before the points are taken
+				if (KitGivesNothing(*kit_config))
+				{
+					Log::GetLog()->error("({} {}) Kit '{}' has nothing to give (no Items, Dinos or Commands)", __FILE__, __FUNCTION__, kit_name_str);
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
 					return;
 				}
 

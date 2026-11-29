@@ -993,6 +993,7 @@ void ReadConfig()
 	}
 
 	ArkShop::config = std::move(new_config);
+	ArkShop::Kits::WarnEmptyKits();
 }
 
 void ReloadConfig(APlayerController* player_controller, FString* /*unused*/, bool /*unused*/)
