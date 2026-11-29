@@ -387,8 +387,8 @@ namespace ArkShop::Points
 	{
 		auto* shooter_controller = static_cast<AShooterPlayerController*>(player_controller);
 
-		const bool result = AddPointsCbk(*cmd);
-		if (result)
+		const bool succeeded = AddPointsCbk(*cmd);
+		if (succeeded)
 		{
 			AsaApi::GetApiUtils().SendServerMessage(shooter_controller, FColorList::Green, "Successfully added points");
 		}
@@ -402,8 +402,8 @@ namespace ArkShop::Points
 	{
 		auto* shooter_controller = static_cast<AShooterPlayerController*>(player_controller);
 
-		const bool result = SetPointsCbk(*cmd);
-		if (result)
+		const bool succeeded = SetPointsCbk(*cmd);
+		if (succeeded)
 		{
 			AsaApi::GetApiUtils().SendServerMessage(shooter_controller, FColorList::Green, "Successfully set points");
 		}
@@ -417,8 +417,8 @@ namespace ArkShop::Points
 	{
 		auto* shooter_controller = static_cast<AShooterPlayerController*>(player_controller);
 
-		const bool result = ChangePointsAmountCbk(*cmd);
-		if (result)
+		const bool succeeded = ChangePointsAmountCbk(*cmd);
+		if (succeeded)
 		{
 			AsaApi::GetApiUtils().SendServerMessage(shooter_controller, FColorList::Green, "Successfully set points");
 		}
@@ -477,8 +477,8 @@ namespace ArkShop::Points
 	{
 		FString reply;
 
-		const bool result = AddPointsCbk(rcon_packet->Body);
-		if (result)
+		const bool succeeded = AddPointsCbk(rcon_packet->Body);
+		if (succeeded)
 		{
 			reply = "Successfully added points\n";
 		}
@@ -494,8 +494,8 @@ namespace ArkShop::Points
 	{
 		FString reply;
 
-		const bool result = SetPointsCbk(rcon_packet->Body);
-		if (result)
+		const bool succeeded = SetPointsCbk(rcon_packet->Body);
+		if (succeeded)
 		{
 			reply = "Successfully set points\n";
 		}
@@ -511,8 +511,8 @@ namespace ArkShop::Points
 	{
 		FString reply;
 
-		const bool result = ChangePointsAmountCbk(rcon_packet->Body);
-		if (result)
+		const bool succeeded = ChangePointsAmountCbk(rcon_packet->Body);
+		if (succeeded)
 		{
 			reply = "Successfully set points\n";
 		}

@@ -93,11 +93,11 @@ void ArkShop::PostToDiscord(const std::wstring log)
 		return;
 	}
 
-	auto myCallback = [](bool, std::string, std::unordered_map<std::string, std::string>) {};
+	auto ignore_response = [](bool, std::string, std::unordered_map<std::string, std::string>) {};
 
-	bool result = API::Requests::Get().CreatePostRequest(
+	API::Requests::Get().CreatePostRequest(
 		ArkShop::discord_webhook_url.ToString(),
-		myCallback,
+		ignore_response,
 		body,
 		"application/json"
 	);
@@ -255,11 +255,6 @@ FCustomItemData ArkShop::GetDinoCustomItemData(APrimalDinoCharacter* dino, UPrim
 	customItemData.CustomDataClasses.Add(dinoData.DinoClass);
 
 	//
-	//	Custom Data Soft Classes
-	//
-	//customItemData.CustomDataSoftClasses.Add(dinoData.DinoClass);
-
-	//
 	// Custom Data Bytes
 	//
 	FCustomItemByteArray dinoBytes, saddlebytes;
@@ -316,8 +311,8 @@ bool HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			head->bForceDropDestruction().Set(true);
 			head->RemoveItemFromInventory(true, false);
 
-			UClass* Class = UVictoryCore::BPLoadClass(attachmentBP);
-			UPrimalItem* item = UPrimalItem::AddNewItem(Class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			UClass* attachment_class = UVictoryCore::BPLoadClass(attachmentBP);
+			UPrimalItem* item = UPrimalItem::AddNewItem(attachment_class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
 				FProperty* setHeadAttachment = dino->FindProperty(FName("set head attachment", EFindName::FNAME_Add));
@@ -361,8 +356,8 @@ bool HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			chest->bForceDropDestruction().Set(true);
 			chest->RemoveItemFromInventory(true, false);
 
-			UClass* Class = UVictoryCore::BPLoadClass(attachmentBP);
-			UPrimalItem* item = UPrimalItem::AddNewItem(Class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			UClass* attachment_class = UVictoryCore::BPLoadClass(attachmentBP);
+			UPrimalItem* item = UPrimalItem::AddNewItem(attachment_class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
 				FProperty* setChestAttachment = dino->FindProperty(FName("set chest attachment", EFindName::FNAME_Add));
@@ -395,20 +390,20 @@ void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
 		float BaseQuantity;
 	};
 
-	TArray<Gacha_ResourceStruct> X;
+	TArray<Gacha_ResourceStruct> overrides;
 	for (auto Iter = resourceOverrides.begin(); Iter != resourceOverrides.end(); ++Iter)
 	{
 		// Runs after the points were taken: skip a bad entry instead of throwing or writing a null class
-		FString tempResource(Iter.key());
-		UClass* tempClass = UVictoryCore::BPLoadClass(tempResource);
-		if (tempClass == nullptr || !Iter.value().is_number())
+		FString resource_blueprint(Iter.key());
+		UClass* resource_class = UVictoryCore::BPLoadClass(resource_blueprint);
+		if (resource_class == nullptr || !Iter.value().is_number())
 		{
 			Log::GetLog()->error("({} {}) Skipping GachaResources entry {}: blueprint can't be loaded or amount isn't a number",
 				__FILE__, __FUNCTION__, Iter.key());
 			continue;
 		}
 
-		X.Emplace(Gacha_ResourceStruct{ tempClass, Iter.value().get<float>() });
+		overrides.Emplace(Gacha_ResourceStruct{ resource_class, Iter.value().get<float>() });
 	}
 
 	FProperty* resourceProduction = dino->FindProperty(FName("ResourceProduction", EFindName::FNAME_Find));
@@ -424,10 +419,10 @@ void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
 				int counter = 0;
 				for (auto Iter = currentList->CreateIterator(); Iter; ++Iter)
 				{
-					if (X.IsValidIndex(counter))
+					if (overrides.IsValidIndex(counter))
 					{
-						Iter->Class = X[counter].Class;
-						Iter->BaseQuantity = X[counter].BaseQuantity;
+						Iter->Class = overrides[counter].Class;
+						Iter->BaseQuantity = overrides[counter].BaseQuantity;
 					}
 
 					counter += 1;
@@ -926,8 +921,8 @@ void ArkShop::RunCommands(AShooterPlayerController* player_controller, const std
 		if (!was_admin && shop_command.exec_as_admin)
 			player_controller->bIsAdmin() = true;
 
-		FString result;
-		player_controller->ConsoleCommand(&result, &fcommand, false);
+		FString command_output;
+		player_controller->ConsoleCommand(&command_output, &fcommand, false);
 
 		if (!was_admin && shop_command.exec_as_admin)
 			player_controller->bIsAdmin() = false;

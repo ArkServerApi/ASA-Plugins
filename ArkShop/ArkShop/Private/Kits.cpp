@@ -733,8 +733,8 @@ namespace ArkShop::Kits
 
 			if (DBHelper::IsPlayerExists(eos_id))
 			{
-				bool result = ChangeKitAmount(kit_name, amount, eos_id, 0);
-				if (result)
+				bool succeeded = ChangeKitAmount(kit_name, amount, eos_id, 0);
+				if (succeeded)
 				{
 					const auto playerKits = GetPlayerKitsConfig(eos_id);
 					const int total_amount = playerKits ? StoredKitAmount(*playerKits, kit_name.ToString()) : 0;
@@ -748,7 +748,7 @@ namespace ArkShop::Kits
 							*receivedKitsText, amount, *kit_name, total_amount);
 				}
 
-				return result;
+				return succeeded;
 			}
 		}
 
@@ -763,8 +763,8 @@ namespace ArkShop::Kits
 
 		FString parsedEosId;
 
-		const bool result = ChangeKitAmountCbk(*cmd, &parsedEosId);
-		if (result)
+		const bool succeeded = ChangeKitAmountCbk(*cmd, &parsedEosId);
+		if (succeeded)
 		{
 			if (!controller->GetEOSId().Equals(parsedEosId))
 			{
@@ -808,8 +808,8 @@ namespace ArkShop::Kits
 	{
 		FString reply;
 
-		const bool result = ChangeKitAmountCbk(rcon_packet->Body, nullptr);
-		if (result)
+		const bool succeeded = ChangeKitAmountCbk(rcon_packet->Body, nullptr);
+		if (succeeded)
 		{
 			reply = "Successfully changed kit amount";
 		}

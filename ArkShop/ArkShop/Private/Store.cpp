@@ -417,6 +417,7 @@ namespace ArkShop::Store
 			}
 			catch (...)
 			{
+				// The purchase already failed and was logged; the message is only a courtesy
 			}
 			return false;
 		}
