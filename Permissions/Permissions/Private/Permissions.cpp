@@ -50,7 +50,7 @@ namespace Permissions
 
 	/// <summary>
 	/// Subscribes to the PermissionGroupUpdatedCallback
-	/// 
+	///
 	/// CallbackName is a unique identifier for the subscriber to be able to unsubscribe using a combination of PluginName and ServerID is recommended
 	/// </summary>
 	/// <param name="CallbackName"></param>
@@ -88,7 +88,7 @@ namespace Permissions
 
 	/// <summary>
 	/// Subscribes to the PermissionGroupUpdatedDetailedCallback
-	/// 
+	///
 	/// CallbackName is a unique identifier for the subscriber to be able to unsubscribe using a combination of PluginName and ServerID is recommended
 	/// </summary>
 	/// <param name="CallbackName"></param>
@@ -175,7 +175,7 @@ namespace Permissions
 		}
 		return groups;
 	}
-	
+
 	TArray<FString> GetPlayerGroups(const FString& eos_id)
 	{
 		auto world = AsaApi::GetApiUtils().GetWorld();
@@ -191,15 +191,15 @@ namespace Permissions
 				auto tribeGroups = GetTribeGroups(tribeId);
 				for (auto tribeGroup : tribeGroups)
 				{
-					if (!groups.Contains(tribeGroup)) 
+					if (!groups.Contains(tribeGroup))
 					{
 						groups.Add(tribeGroup);
 					}
 				}
 				auto defaultTribeGroups = GetTribeDefaultGroups(tribeData);
-				for (auto tribeGroup : defaultTribeGroups) 
+				for (auto tribeGroup : defaultTribeGroups)
 				{
-					if (!groups.Contains(tribeGroup)) 
+					if (!groups.Contains(tribeGroup))
 					{
 						groups.Add(tribeGroup);
 					}
@@ -219,7 +219,7 @@ namespace Permissions
 	{
 		return database->GetTribeGroups(tribeId);
 	}
-	
+
 	TArray<FString> GetGroupPermissions(const FString& group)
 	{
 		if (group.IsEmpty())
@@ -249,7 +249,7 @@ namespace Permissions
 
 		return false;
 	}
-	
+
 	bool IsTribeInGroup(int tribeId, const FString& group)
 	{
 		TArray<FString> groups = GetTribeGroups(tribeId);
@@ -334,7 +334,7 @@ namespace Permissions
 			NotifySubscribersDetailed(L"", tribeId, group, false, true, true);
 		return returnvalue;
 	}
-	
+
 	std::optional<std::string> AddGroup(const FString& group)
 	{
 		return database->AddGroup(group);
@@ -368,7 +368,7 @@ namespace Permissions
 	{
 		return AnyGroupHasPermission(GetPlayerGroups(eos_id), permission);
 	}
-	
+
 	bool IsTribeHasPermission(int tribeId, const FString& permission)
 	{
 		return AnyGroupHasPermission(GetTribeGroups(tribeId), permission);

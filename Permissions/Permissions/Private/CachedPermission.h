@@ -51,7 +51,7 @@ public:
 	// callback has already been asked for this player or tribe; the entry lives until the next database sync.
 	std::unordered_map<FString, TArray<FString>, FStringHash, FStringEqual> CallbackGroups;
 
-	TArray<FString> getGroups(long long now) 
+	TArray<FString> getGroups(long long now)
 	{
 		TArray<FString> result{ "Default" };
 		for (auto group : Groups) result.AddUnique(group);
@@ -67,7 +67,7 @@ public:
 		return result;
 	}
 
-	FString getGroupsStr(long long now) 
+	FString getGroupsStr(long long now)
 	{
 		FString result;
 		auto groups = getGroups(now);

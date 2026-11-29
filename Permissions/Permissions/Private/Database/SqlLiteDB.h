@@ -10,8 +10,8 @@ class SqlLite : public IDatabase
 public:
 	explicit SqlLite(const std::string& path)
 		: db_(path.empty()
-			      ? Permissions::GetDbPath()
-			      : path, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
+				  ? Permissions::GetDbPath()
+				  : path, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
 	{
 		try
 		{
@@ -182,7 +182,7 @@ public:
 
 		return all_groups;
 	}
-	
+
 	TArray<FString> GetGroupMembers(const FString& group) override
 	{
 		TArray<FString> members;
@@ -225,8 +225,8 @@ public:
 
 			FString query_groups("");
 
-			for (const FString& f : groups)
-				query_groups += f + ",";
+			for (const FString& group_name : groups)
+				query_groups += group_name + ",";
 
 			SQLite::Statement query(db_, "UPDATE Players SET Groups = ? WHERE EOS_Id = ?;");
 			query.bind(1, query_groups.ToString());
@@ -608,8 +608,8 @@ public:
 
 			FString query_groups("");
 
-			for (const FString& f : groups)
-				query_groups += f + ",";
+			for (const FString& group_name : groups)
+				query_groups += group_name + ",";
 
 			SQLite::Statement query(db_, "UPDATE Tribes SET Groups = ? WHERE TribeId = ?;");
 			query.bind(1, query_groups.ToString());

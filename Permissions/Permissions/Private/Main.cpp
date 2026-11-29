@@ -122,17 +122,17 @@ namespace Permissions
 
 	void AddPlayerToGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = AddPlayerToGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully added player.");
+		auto error = AddPlayerToGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully added player.");
 	}
 
 	void AddPlayerToGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = AddPlayerToGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = AddPlayerToGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully added player.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// RemovePlayerFromGroup
@@ -164,17 +164,17 @@ namespace Permissions
 
 	void RemovePlayerFromGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = RemovePlayerFromGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully removed player.");
+		auto error = RemovePlayerFromGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully removed player.");
 	}
 
 	void RemovePlayerFromGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = RemovePlayerFromGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = RemovePlayerFromGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully removed player.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// AddPlayerToTimedGroup
@@ -214,17 +214,17 @@ namespace Permissions
 
 	void AddPlayerToTimedGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = AddPlayerToTimedGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully added player to timed group.");
+		auto error = AddPlayerToTimedGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully added player to timed group.");
 	}
 
 	void AddPlayerToTimedGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = AddPlayerToTimedGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = AddPlayerToTimedGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully added player to timed group.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// RemovePlayerFromTimedGroup
@@ -244,18 +244,18 @@ namespace Permissions
 
 	void RemovePlayerFromTimedGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = RemovePlayerFromTimedGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully removed player from timed group.");
+		auto error = RemovePlayerFromTimedGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully removed player from timed group.");
 
 	}
 
 	void RemovePlayerFromTimedGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = RemovePlayerFromTimedGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = RemovePlayerFromTimedGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully removed player from timed group.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// AddTribeToGroup
@@ -288,17 +288,17 @@ namespace Permissions
 	{
 
 
-		auto result = AddTribeToGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully added tribe.");
+		auto error = AddTribeToGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully added tribe.");
 	}
 
 	void AddTribeToGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = AddTribeToGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = AddTribeToGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully added tribe.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// RemoveTribeFromGroup
@@ -329,17 +329,17 @@ namespace Permissions
 
 	void RemoveTribeFromGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = RemoveTribeFromGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully removed tribe.");
+		auto error = RemoveTribeFromGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully removed tribe.");
 	}
 
 	void RemoveTribeFromGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = RemoveTribeFromGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = RemoveTribeFromGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully removed tribe.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// AddTribeToTimedGroup
@@ -380,17 +380,17 @@ namespace Permissions
 
 	void AddTribeToTimedGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = AddTribeToTimedGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully added tribe to timed group.");
+		auto error = AddTribeToTimedGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully added tribe to timed group.");
 	}
 
 	void AddTribeToTimedGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = AddTribeToTimedGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = AddTribeToTimedGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully added tribe to timed group.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// RemoveTribeFromTimedGroup
@@ -421,17 +421,17 @@ namespace Permissions
 
 	void RemoveTribeFromTimedGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = RemoveTribeFromTimedGroup(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully removed tribe from timed group.");
+		auto error = RemoveTribeFromTimedGroup(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully removed tribe from timed group.");
 	}
 
 	void RemoveTribeFromTimedGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = RemoveTribeFromTimedGroup(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = RemoveTribeFromTimedGroup(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully removed tribe from timed group.");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// AddGroup
@@ -453,17 +453,17 @@ namespace Permissions
 	{
 
 
-		auto result = AddGroupCommand(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully added group");
+		auto error = AddGroupCommand(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully added group");
 	}
 
 	void AddGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = AddGroupCommand(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = AddGroupCommand(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully added group");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// RemoveGroup
@@ -483,17 +483,17 @@ namespace Permissions
 
 	void RemoveGroupCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = RemoveGroupCommand(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully removed group");
+		auto error = RemoveGroupCommand(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully removed group");
 	}
 
 	void RemoveGroupRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = RemoveGroupCommand(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = RemoveGroupCommand(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully removed group");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// GroupGrantPermission
@@ -516,17 +516,17 @@ namespace Permissions
 	{
 
 
-		auto result = GroupGrantPermission(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully granted permission");
+		auto error = GroupGrantPermission(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully granted permission");
 	}
 
 	void GroupGrantPermissionRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = GroupGrantPermission(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = GroupGrantPermission(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully granted permission");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// GroupRevokePermission
@@ -547,17 +547,17 @@ namespace Permissions
 
 	void GroupRevokePermissionCmd(APlayerController* player_controller, FString* cmd, bool)
 	{
-		auto result = GroupRevokePermission(*cmd);
-		HandlePlayerMessage(player_controller, result, "Successfully revoked permission");
+		auto error = GroupRevokePermission(*cmd);
+		HandlePlayerMessage(player_controller, error, "Successfully revoked permission");
 	}
 
 	void GroupRevokePermissionRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_packet, UWorld*)
 	{
-		auto result = GroupRevokePermission(rcon_packet->Body);
-		if (!result.has_value())
+		auto error = GroupRevokePermission(rcon_packet->Body);
+		if (!error.has_value())
 			SendRconReply(rcon_connection, rcon_packet->Id, "Successfully revoked permission");
 		else
-			SendRconReply(rcon_connection, rcon_packet->Id, result.value().c_str());
+			SendRconReply(rcon_connection, rcon_packet->Id, error.value().c_str());
 	}
 
 	// PlayerGroups

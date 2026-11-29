@@ -11,11 +11,11 @@ namespace Permissions::Hooks
 	{
 		FString eos_id;
 		new_player->GetUniqueNetIdAsString(&eos_id);
-		
+
 		if (!database->IsPlayerExists(*eos_id))
 		{
-			const bool res = database->AddPlayer(*eos_id);
-			if (!res)
+			const bool added = database->AddPlayer(*eos_id);
+			if (!added)
 			{
 				Log::GetLog()->error("({} {}) Couldn't add player", __FILE__, __FUNCTION__);
 			}
