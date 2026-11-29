@@ -398,9 +398,17 @@ void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
 	TArray<Gacha_ResourceStruct> X;
 	for (auto Iter = resourceOverrides.begin(); Iter != resourceOverrides.end(); ++Iter)
 	{
+		// Runs after the points were taken: skip a bad entry instead of throwing or writing a null class
 		FString tempResource(Iter.key());
 		UClass* tempClass = UVictoryCore::BPLoadClass(tempResource);
-		X.Emplace(Gacha_ResourceStruct{ tempClass, Iter.value() });
+		if (tempClass == nullptr || !Iter.value().is_number())
+		{
+			Log::GetLog()->error("({} {}) Skipping GachaResources entry {}: blueprint can't be loaded or amount isn't a number",
+				__FILE__, __FUNCTION__, Iter.key());
+			continue;
+		}
+
+		X.Emplace(Gacha_ResourceStruct{ tempClass, Iter.value().get<float>() });
 	}
 
 	FProperty* resourceProduction = dino->FindProperty(FName("ResourceProduction", EFindName::FNAME_Find));
