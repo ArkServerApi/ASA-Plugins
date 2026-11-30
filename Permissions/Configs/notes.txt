@@ -1,4 +1,6 @@
 If you want to use MySQL or MariaDB, set UseMysql to true and fill in the Mysql settings in config.
+Database support: the bundled MariaDB Connector/C 3.4.11 works with MariaDB 10.x and 11.x and MySQL 8.x servers. Older notes that limited support to MySQL 8.0.27 or MariaDB below 11.3 applied to the previous client and no longer apply.
+The MySQL/MariaDB connection always uses TLS (the server certificate is not checked), so TLS must be enabled on the database server. MySQL 8 and MariaDB 11.4 and later have it on by default; on older MariaDB, set ssl_cert and ssl_key in the server config.
 If you want to use SQLite, set UseMysql to false and optionally set a custom path to the database using DbPathOverride.
 
 Important!! Do not use a DbPathOverride with SQLite if you run more than 1 server, it will not work and cause data access errors or data corruption.
