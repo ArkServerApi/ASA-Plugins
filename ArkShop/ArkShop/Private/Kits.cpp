@@ -52,10 +52,12 @@ namespace ArkShop::Kits
 
 	void WarnEmptyKits()
 	{
-		for (const auto& [kit_name, kit_entry] : KitsConfig().items())
+		// Iterator loop: the json.hpp ArkShop builds with has no structured bindings for items()
+		const auto& kits = KitsConfig();
+		for (auto iter = kits.begin(); iter != kits.end(); ++iter)
 		{
-			if (kit_entry.is_object() && KitGivesNothing(kit_entry))
-				Log::GetLog()->warn("Kit '{}' has nothing to give (no Items, Dinos or Commands); buying and redeeming it give ConfigError", kit_name);
+			if (iter->is_object() && KitGivesNothing(*iter))
+				Log::GetLog()->warn("Kit '{}' has nothing to give (no Items, Dinos or Commands); buying and redeeming it give ConfigError", iter.key());
 		}
 	}
 
