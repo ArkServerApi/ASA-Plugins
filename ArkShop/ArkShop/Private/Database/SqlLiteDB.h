@@ -66,21 +66,24 @@ public:
 		return count != 0;
 	}
 
-	std::string GetPlayerKits(const FString& eos_id) override
+	std::optional<std::string> GetPlayerKits(const FString& eos_id) override
 	{
-		std::string kits_config = "{}";
-
 		try
 		{
+			std::string kits_config;
 			std::string eos_id_str = eos_id.ToString();
 			db_ << "SELECT Kits FROM Players WHERE EosId = ?;" << eos_id_str >> kits_config;
+			return kits_config;
 		}
-		catch (const sqlite::sqlite_exception& exception)
+		catch (const sqlite::errors::no_rows&)
+		{
+			return std::string("{}");
+		}
+		catch (const std::exception& exception)
 		{
 			Log::GetLog()->error("({} {}) Unexpected DB error {}", __FILE__, __FUNCTION__, exception.what());
+			return std::nullopt;
 		}
-
-		return kits_config;
 	}
 
 	bool UpdatePlayerKits(const FString& eos_id, const std::string& kits_data) override
@@ -171,8 +174,13 @@ public:
 
 		try
 		{
+			// One statement checks and takes the points, so servers sharing the database file
+			// can't both pass a separate balance check and go negative
 			std::string eos_id_str = eos_id.ToString();
-			db_ << "UPDATE Players SET Points = Points - ? WHERE EosId = ?;" << amount << eos_id_str;
+			db_ << "UPDATE Players SET Points = Points - ? WHERE EosId = ? AND Points >= ?;" << amount << eos_id_str << amount;
+
+			if (sqlite3_changes(db_.connection().get()) != 1)
+				return false; // not enough points, or no such player
 		}
 		catch (const sqlite::sqlite_exception& exception)
 		{
@@ -180,18 +188,22 @@ public:
 			return false;
 		}
 
+		// Same as MySQL: count it as spent
+		AddTotalSpent(eos_id, amount);
+
 		return true;
 	}
 
+	/**
+	 * \brief Adds to TotalSpent (it used to overwrite it). A negative amount takes a refund off; never below 0.
+	 */
 	bool AddTotalSpent(const FString& eos_id, int amount) override
 	{
-		if (amount < 0)
-			return false;
-
 		try
 		{
 			std::string eos_id_str = eos_id.ToString();
-			db_ << "UPDATE Players SET TotalSpent = ? WHERE EosId = ?;" << amount << eos_id_str;
+			const long long change = amount;
+			db_ << "UPDATE Players SET TotalSpent = MAX(TotalSpent + ?, 0) WHERE EosId = ?;" << change << eos_id_str;
 		}
 		catch (const sqlite::sqlite_exception& exception)
 		{

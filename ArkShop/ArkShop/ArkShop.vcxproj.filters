@@ -66,6 +66,9 @@
     <ClInclude Include="Private\Helpers.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Private\Guard.h">
+      <Filter>Private</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Private\ArkShop.cpp">

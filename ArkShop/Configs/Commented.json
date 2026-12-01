@@ -1,13 +1,15 @@
 {
   "Mysql": {
-    "UseMysql": false, //If true ArkShop will use mysql instead of sqlite to store data, you must fill the rest of the mysql settings below for it to work, if false it will ignore the rest of the mysql settings and use sqlite
+    "UseMysql": false, //If true ArkShop will use a MySQL or MariaDB server instead of sqlite to store data, you must fill the rest of the mysql settings below for it to work, if false it will ignore the rest of the mysql settings and use sqlite
     "MysqlHost": "localhost",
     "MysqlUser": "apitest",
     "MysqlPass": "12345",
     "MysqlDB": "apitest",
     "MysqlPort": 3306,
     "MysqlPlayersTable": "ArkShopPlayers", //override the default table name for players (default is ArkShopPlayers)
-    "MysqlLogTable": "ArkShopLogTransactions" //override the default table name for transactions log (default is ArkShopLogTransactions)
+    "MysqlLogTable": "ArkShopLogTransactions", //override the default table name for transactions log (default is ArkShopLogTransactions)
+    "MysqlSSL": true, //Use TLS when the server supports it (default true). A server without TLS still connects, unencrypted. false never uses TLS
+    "MysqlSSLVerify": false //Require TLS and verify the server's certificate (default false); the connection fails otherwise. For 127.0.0.1 and ::1 (and localhost on Windows) the connector only requires TLS and skips the certificate check
   },
   "General": {
     "Discord": { //Used for discord Logging
@@ -39,6 +41,7 @@
       }
     },
     "ItemsPerPage": 15,
+    "MaxAmountPerCommand": 1000, //Highest amount a player can use in one /buy, /buykit or /sell command (default 1000)
     "ShopDisplayTime": 15.0,
     "ShopTextSize": 1.3,
     "DbPathOverride": "",
@@ -363,6 +366,7 @@
     "HavePoints": "You have {0} points",
     "NoPoints": "<RichColor Color=\"1, 0, 0, 1\">You don't have enough points</>",
     "WrongId": "<RichColor Color=\"1, 0, 0, 1\">Wrong id</>",
+    "AmountTooHigh": "<RichColor Color=\"1, 0, 0, 1\">The amount can't be higher than {0}</>",
     "NoPermissionsKit": "<RichColor Color=\"1, 0, 0, 1\">You don't have permission to use this kit</>",
     "CantBuyKit": "<RichColor Color=\"1, 0, 0, 1\">You can't buy this kit</>",
     "BoughtKit": "<RichColor Color=\"0, 1, 0, 1\">You have successfully bought {0} kit</>",
@@ -370,6 +374,8 @@
     "NoKits": "No available kits",
     "KitsLeft": "You have {0} {1} kits left",
     "NoKitsLeft": "You don't have {0} kits left",
+    "ConfigError": "<RichColor Color=\"1, 0, 0, 1\">This isn't set up correctly. Please tell an admin.</>",
+    "KitDataError": "<RichColor Color=\"1, 0, 0, 1\">Your kit data couldn't be read. Please tell an admin.</>",
     "CantGivePoints": "<RichColor Color=\"1, 0, 0, 1\">You can't give points to yourself</>",
     "RidingDino": "<RichColor Color=\"1, 0, 0, 1\">You can't buy this item while riding a dino</>",
     "SentPoints": "<RichColor Color=\"0, 1, 0, 1\">You have successfully sent {0} points to {1}</>",
@@ -403,6 +409,8 @@
     "ShopMessage": "Usage: /buy id amount",
     "HelpMessage": "This is shop help message",
     "RefundError": "Points refunded due to an error",
+    "TradeRefunded": "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated. Your {0} points were returned.</>", //Trade whose points couldn't be added to the receiver; the sender got them back. {0} amount, {1} receiver
+    "TradeRefundFailed": "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated, and your {0} points couldn't be returned. Please tell an admin.</>", //As TradeRefunded, but giving the points back failed too
     "ShopFindCmd": "/shopfind",
     "ShopFindUsage": "Usage: /shopfind searchterm",
     "ShopFindNotFound": "No items matched your search",

@@ -26,6 +26,8 @@ namespace ArkShopUI
 			return false;
 
 		T addr = (T)GetProcAddress(hmodule, "RequestUI");
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id);
 	}
@@ -39,6 +41,8 @@ namespace ArkShopUI
 			return false;
 
 		T addr = (T)GetProcAddress(hmodule, "CanUseMod");
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id);
 	}
@@ -52,6 +56,8 @@ namespace ArkShopUI
 			return false;
 
 		T addr = (T)GetProcAddress(hmodule, "Reload");
+		if (addr == nullptr)
+			return false;
 
 		return addr();
 	}
@@ -65,6 +71,8 @@ namespace ArkShopUI
 			return false;
 
 		T addr = (T)GetProcAddress(hmodule, "UpdatePoints");
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id, points);
 	}
@@ -78,6 +86,8 @@ namespace ArkShopUI
 			return false;
 
 		T addr = (T)GetProcAddress(hmodule, "PlayerKits");
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id, kitdata);
 	}
@@ -91,6 +101,8 @@ namespace ArkShopUI
 			return;
 
 		T addr = (T)GetProcAddress(hmodule, "EnsureBuff");
+		if (addr == nullptr)
+			return;
 
 		return addr(eos_id);
 	}

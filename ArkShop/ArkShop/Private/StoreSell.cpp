@@ -3,9 +3,11 @@
 #include <Points.h>
 
 #include "ArkShop.h"
+#include "Guard.h"
 #include "DBHelper.h"
 #include "ShopLog.h"
 #include <ArkShopUIHelper.h>
+#include "Tools.h"
 
 namespace ArkShop::StoreSell
 {
@@ -15,20 +17,21 @@ namespace ArkShop::StoreSell
 	{
 		bool success = false;
 
-		const int price = item_entry.value("Price", 1) * amount;
-		if (price <= 0)
+		int price;
+		if (!ArkShop::Tools::MultiplyAmount(item_entry.value("Price", 1), amount, price) || price <= 0)
 		{
 			return false;
 		}
 
 		const FString blueprint = FString(item_entry.value("Blueprint", "").c_str());
-		const int needed_amount = item_entry.value("Amount", 1) * amount;
-		if (needed_amount <= 0)
+		int needed_amount;
+		if (!ArkShop::Tools::MultiplyAmount(item_entry.value("Amount", 1), amount, needed_amount) || needed_amount <= 0)
 		{
 			return false;
 		}
 
-		UPrimalInventoryComponent* inventory = player_controller->GetPlayerCharacter()->MyInventoryComponentField();
+		AShooterCharacter* character = player_controller->GetPlayerCharacter();
+		UPrimalInventoryComponent* inventory = character ? character->MyInventoryComponentField() : nullptr;
 		if (inventory == nullptr)
 		{
 			return false;
@@ -113,25 +116,30 @@ namespace ArkShop::StoreSell
 			amount = 1;
 		}
 
+		if (!IsAmountAllowed(player_controller, amount))
+		{
+			return false;
+		}
+
 		bool success = false;
 
 		const FString& eos_id = AsaApi::IApiUtils::GetEOSIDFromController(player_controller);
 
 		if (DBHelper::IsPlayerExists(eos_id))
 		{
-			auto items_list = config.value("SellItems", nlohmann::json::object());
+			const auto& items_list = ConfigSection(config, "SellItems");
 
 			auto item_entry_iter = items_list.find(item_id.ToString());
-			if (item_entry_iter == items_list.end())
+			if (item_entry_iter == items_list.end() || !item_entry_iter->is_object())
 			{
 				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 					*GetText("WrongId"));
 				return false;
 			}
 
-			auto item_entry = item_entry_iter.value();
+			const auto& item_entry = item_entry_iter.value();
 
-			const std::string type = item_entry["Type"];
+			const std::string type = item_entry.value("Type", "");
 
 			if (type == "item")
 			{
@@ -158,6 +166,13 @@ namespace ArkShop::StoreSell
 
 	void ChatSell(AShooterPlayerController* player_controller, FString* message, int, int)
 	{
+		// Same checks as /buy and /kit
+		if (!IsStoreEnabled(player_controller))
+			return;
+
+		if (ShouldPreventStoreUse(player_controller))
+			return;
+
 		TArray<FString> parsed;
 		message->ParseIntoArray(parsed, L" ", true);
 
@@ -216,11 +231,12 @@ namespace ArkShop::StoreSell
 			return;
 		}
 
-		auto items_list = config.value("SellItems", nlohmann::json::object());
+		const auto& items_list = ConfigSection(config, "SellItems");
 
-		const int items_per_page = config["General"].value("ItemsPerPage", 20);
-		const float display_time = config["General"].value("ShopDisplayTime", 15.0f);
-		const float text_size = config["General"].value("ShopTextSize", 1.3f);
+		const auto& general = ConfigSection(config, "General");
+		const int items_per_page = ItemsPerPage();
+		const float display_time = general.value("ShopDisplayTime", 15.0f);
+		const float text_size = general.value("ShopTextSize", 1.3f);
 
 		const unsigned start_index = page * items_per_page;
 		if (start_index >= items_list.size())
@@ -241,11 +257,12 @@ namespace ArkShop::StoreSell
 				break;
 			}
 
-			auto item = iter.value();
+			const auto& item = iter.value();
+			if (!item.is_object())
+				continue;
 
-			const int price = item["Price"];
-			const std::string type = item["Type"];
-			const std::string description = item.value("Description", "No description");
+			const int price = item.value("Price", 0);
+			const std::wstring description = AsaApi::Tools::Utf8Decode(item.value("Description", "No description"));
 
 			store_str += FString::Format(*GetText("StoreListItem"), i + 1, description,
 				AsaApi::Tools::Utf8Decode(iter.key()),
@@ -286,10 +303,10 @@ namespace ArkShop::StoreSell
 
 	void Init()
 	{
-		AsaApi::GetCommands().AddChatCommand(GetText("SellCmd"), &ChatSell);
-		AsaApi::GetCommands().AddChatCommand(GetText("ShopSellCmd"), &ShowItems);
+		AsaApi::GetCommands().AddChatCommand(GetText("SellCmd"), Guard::Wrap<&ChatSell>);
+		AsaApi::GetCommands().AddChatCommand(GetText("ShopSellCmd"), Guard::Wrap<&ShowItems>);
 
-		AsaApi::GetCommands().AddConsoleCommand(L"ListInvItems", &ListInvItemsCmd);
+		AsaApi::GetCommands().AddConsoleCommand(L"ListInvItems", Guard::Wrap<&ListInvItemsCmd>);
 	}
 
 	void Unload()

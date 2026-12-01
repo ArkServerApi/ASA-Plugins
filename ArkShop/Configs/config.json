@@ -5,7 +5,9 @@
     "MysqlUser": "apitest",
     "MysqlPass": "12345",
     "MysqlDB": "apitest",
-    "MysqlPort": 3306
+    "MysqlPort": 3306,
+    "MysqlSSL": true,
+    "MysqlSSLVerify": false
   },
   "General": {
     "Discord": {
@@ -28,6 +30,7 @@
       }
     },
     "ItemsPerPage": 15,
+    "MaxAmountPerCommand": 1000,
     "ShopDisplayTime": 15.0,
     "ShopTextSize": 1.3,
     "DbPathOverride": "",
@@ -355,6 +358,7 @@
     "HavePoints": "You have {0} points",
     "NoPoints": "<RichColor Color=\"1, 0, 0, 1\">You don't have enough points</>",
     "WrongId": "<RichColor Color=\"1, 0, 0, 1\">Wrong id</>",
+    "AmountTooHigh": "<RichColor Color=\"1, 0, 0, 1\">The amount can't be higher than {0}</>",
     "NoPermissionsKit": "<RichColor Color=\"1, 0, 0, 1\">You don't have permission to use this kit</>",
     "CantBuyKit": "<RichColor Color=\"1, 0, 0, 1\">You can't buy this kit</>",
     "BoughtKit": "<RichColor Color=\"0, 1, 0, 1\">You have successfully bought {0} kit</>",
@@ -362,6 +366,8 @@
     "NoKits": "No available kits",
     "KitsLeft": "You have {0} {1} kits left",
     "NoKitsLeft": "You don't have {0} kits left",
+    "ConfigError": "<RichColor Color=\"1, 0, 0, 1\">This isn't set up correctly. Please tell an admin.</>",
+    "KitDataError": "<RichColor Color=\"1, 0, 0, 1\">Your kit data couldn't be read. Please tell an admin.</>",
     "CantGivePoints": "<RichColor Color=\"1, 0, 0, 1\">You can't give points to yourself</>",
     "RidingDino": "<RichColor Color=\"1, 0, 0, 1\">You can't buy this item while riding a dino</>",
     "SentPoints": "<RichColor Color=\"0, 1, 0, 1\">You have successfully sent {0} points to {1}</>",
@@ -395,6 +401,8 @@
     "ShopMessage": "Usage: /buy id amount",
     "HelpMessage": "This is shop help message",
     "RefundError": "Points refunded due to an error",
+    "TradeRefunded": "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated. Your {0} points were returned.</>",
+    "TradeRefundFailed": "<RichColor Color=\"1, 0, 0, 1\">Couldn't send {0} points to {1}: the shop database couldn't be updated, and your {0} points couldn't be returned. Please tell an admin.</>",
     "ShopFindCmd": "/shopfind",
     "ShopFindUsage": "Usage: /shopfind searchterm",
     "ShopFindNotFound": "No items matched your search",
