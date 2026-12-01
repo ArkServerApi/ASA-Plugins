@@ -36,6 +36,31 @@ namespace ArkShop::Kits
 		return iter != kits.end() && iter->is_object() ? &*iter : nullptr;
 	}
 
+	bool HasEntries(const nlohmann::json& kit_entry, const char* key)
+	{
+		const auto iter = kit_entry.find(key);
+		return iter != kit_entry.end() && iter->is_array() && !iter->empty();
+	}
+
+	/**
+	 * \brief True when a kit has no Items, Dinos or Commands, so redeeming it would give nothing
+	 */
+	bool KitGivesNothing(const nlohmann::json& kit_entry)
+	{
+		return !HasEntries(kit_entry, "Items") && !HasEntries(kit_entry, "Dinos") && !HasEntries(kit_entry, "Commands");
+	}
+
+	void WarnEmptyKits()
+	{
+		// Iterator loop: the json.hpp ArkShop builds with has no structured bindings for items()
+		const auto& kits = KitsConfig();
+		for (auto iter = kits.begin(); iter != kits.end(); ++iter)
+		{
+			if (iter->is_object() && KitGivesNothing(*iter))
+				Log::GetLog()->warn("Kit '{}' has nothing to give (no Items, Dinos or Commands); buying and redeeming it give ConfigError", iter.key());
+		}
+	}
+
 	/**
 	 * \brief Returns kits info of specific player, or nullopt if it couldn't be read.
 	 *
@@ -309,6 +334,12 @@ namespace ArkShop::Kits
 	bool PrepareKit(AShooterPlayerController* player_controller, const FString& eos_id, const std::string& kit_name,
 		const nlohmann::json& kit_entry, PreparedKit& out)
 	{
+		if (KitGivesNothing(kit_entry))
+		{
+			Log::GetLog()->error("({} {}) Kit '{}' has nothing to give (no Items, Dinos or Commands)", __FILE__, __FUNCTION__, kit_name);
+			return false;
+		}
+
 		try
 		{
 			for (const auto& item : kit_entry.value("Items", nlohmann::json::array()))
@@ -659,6 +690,14 @@ namespace ArkShop::Kits
 					return;
 				}
 
+				// Refused before the points are taken
+				if (KitGivesNothing(*kit_config))
+				{
+					Log::GetLog()->error("({} {}) Kit '{}' has nothing to give (no Items, Dinos or Commands)", __FILE__, __FUNCTION__, kit_name_str);
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+					return;
+				}
+
 				int final_price;
 				if (!ArkShop::Tools::MultiplyAmount(price, amount, final_price) || final_price <= 0)
 					return;
@@ -733,8 +772,8 @@ namespace ArkShop::Kits
 
 			if (DBHelper::IsPlayerExists(eos_id))
 			{
-				bool result = ChangeKitAmount(kit_name, amount, eos_id, 0);
-				if (result)
+				bool succeeded = ChangeKitAmount(kit_name, amount, eos_id, 0);
+				if (succeeded)
 				{
 					const auto playerKits = GetPlayerKitsConfig(eos_id);
 					const int total_amount = playerKits ? StoredKitAmount(*playerKits, kit_name.ToString()) : 0;
@@ -748,7 +787,7 @@ namespace ArkShop::Kits
 							*receivedKitsText, amount, *kit_name, total_amount);
 				}
 
-				return result;
+				return succeeded;
 			}
 		}
 
@@ -763,8 +802,8 @@ namespace ArkShop::Kits
 
 		FString parsedEosId;
 
-		const bool result = ChangeKitAmountCbk(*cmd, &parsedEosId);
-		if (result)
+		const bool succeeded = ChangeKitAmountCbk(*cmd, &parsedEosId);
+		if (succeeded)
 		{
 			if (!controller->GetEOSId().Equals(parsedEosId))
 			{
@@ -808,8 +847,8 @@ namespace ArkShop::Kits
 	{
 		FString reply;
 
-		const bool result = ChangeKitAmountCbk(rcon_packet->Body, nullptr);
-		if (result)
+		const bool succeeded = ChangeKitAmountCbk(rcon_packet->Body, nullptr);
+		if (succeeded)
 		{
 			reply = "Successfully changed kit amount";
 		}

@@ -10,11 +10,11 @@ namespace ArkShop
 		UPrimalCharacterStatusComponent* comp = dino->MyCharacterStatusComponentField();
 		int NumEntries = EPrimalCharacterStatusValue::MAX - 1;
 		for (int i = 0; i < NumEntries; i++)
-			floats.Add(
+			floats.Add(static_cast<float>(
 				comp->NumberOfLevelUpPointsAppliedField()()[(EPrimalCharacterStatusValue::Type)i]
 				+
 				comp->NumberOfMutationsAppliedTamedField()()[(EPrimalCharacterStatusValue::Type)i]
-			);
+			));
 
 		for (int i = 0; i < NumEntries; i++)
 			floats.Add(comp->NumberOfLevelUpPointsAppliedTamedField()()[(EPrimalCharacterStatusValue::Type)i]);
@@ -41,7 +41,7 @@ namespace ArkShop
 		int len = floats.Num();
 
 		floats.Append(GetStatPoints(dino));
-		floats.Add(len);
+		floats.Add(static_cast<float>(len));
 		return floats;
 	}
 

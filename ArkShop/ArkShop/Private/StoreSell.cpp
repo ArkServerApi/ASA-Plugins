@@ -17,8 +17,39 @@ namespace ArkShop::StoreSell
 	{
 		bool success = false;
 
+		// Items given in exchange ("Gives", same fields as a shop item's "Items"), resolved before anything
+		// is taken. "Give" is accepted too.
+		const char* gives_key = item_entry.find("Gives") != item_entry.end() ? "Gives" : "Give";
+		std::vector<ResolvedItem> gives;
+		if (!ResolveItems(player_controller, item_entry, gives_key, amount, gives))
+		{
+			return false;
+		}
+
+		// Console commands run once per unit sold ("Commands", same fields as a command shop item: Command,
+		// ExecuteAsAdmin, placeholders {eosid} {playerid} {tribeid}), formatted before anything is taken
+		std::vector<ShopCommand> commands;
+		bool commands_ok;
+		try
+		{
+			commands_ok = BuildCommands(player_controller, eos_id, item_entry.value("Commands", nlohmann::json::array()), commands);
+		}
+		catch (const std::exception& exception)
+		{
+			Log::GetLog()->error("({} {}) Sell entry has invalid Commands: {}", __FILE__, __FUNCTION__, exception.what());
+			commands_ok = false;
+		}
+
+		if (!commands_ok)
+		{
+			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+			return false;
+		}
+
+		// Points paid out. May be 0 when the sale gives items or runs commands instead.
 		int price;
-		if (!ArkShop::Tools::MultiplyAmount(item_entry.value("Price", 1), amount, price) || price <= 0)
+		if (!ArkShop::Tools::MultiplyAmount(item_entry.value("Price", 1), amount, price) || price < 0 ||
+			(price == 0 && gives.empty() && commands.empty()))
 		{
 			return false;
 		}
@@ -84,10 +115,17 @@ namespace ArkShop::StoreSell
 				}
 			}
 
-			if (!Points::AddPoints(price, eos_id))
+			if (price > 0 && !Points::AddPoints(price, eos_id))
 			{
 				ShopLog::GetLog()->error("Unexpected error when selling {} for {}", blueprint.ToString(), eos_id.ToString());
 				return false;
+			}
+
+			GiveItems(inventory, gives);
+
+			for (int i = 0; i < amount && !commands.empty(); ++i)
+			{
+				RunCommands(player_controller, commands);
 			}
 
 			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *GetText("SoldItems"));

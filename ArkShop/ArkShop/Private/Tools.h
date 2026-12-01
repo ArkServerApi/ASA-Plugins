@@ -10,15 +10,15 @@ namespace ArkShop::Tools
 	{
 		const int n = max - min + 1;
 		const int remainder = RAND_MAX % n;
-		int x;
+		int roll;
 
 		do
 		{
-			x = rand();
+			roll = rand();
 		}
-		while (x >= RAND_MAX - remainder);
+		while (roll >= RAND_MAX - remainder);
 
-		return min + x % n;
+		return min + roll % n;
 	}
 
 	/**

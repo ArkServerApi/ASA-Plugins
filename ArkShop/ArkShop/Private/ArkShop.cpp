@@ -14,6 +14,7 @@
 
 #include "StoreSell.h"
 #include "TimedRewards.h"
+#include "ExplorerNotes.h"
 #include <ArkShopUIHelper.h>
 #include "Helpers.h"
 
@@ -92,11 +93,11 @@ void ArkShop::PostToDiscord(const std::wstring log)
 		return;
 	}
 
-	auto myCallback = [](bool, std::string, std::unordered_map<std::string, std::string>) {};
+	auto ignore_response = [](bool, std::string, std::unordered_map<std::string, std::string>) {};
 
-	bool result = API::Requests::Get().CreatePostRequest(
+	API::Requests::Get().CreatePostRequest(
 		ArkShop::discord_webhook_url.ToString(),
-		myCallback,
+		ignore_response,
 		body,
 		"application/json"
 	);
@@ -139,12 +140,12 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 					float newStat = 0.f;
 					bool percent = itemstat.bDisplayAsPercent;
 
-					newStat = getStatValue(armor, itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
+					newStat = getStatValue(static_cast<float>(armor), itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
 
 					if (newStat >= 65536.f)
 						newStat = 65535;
 
-					item->ItemStatValuesField()()[EPrimalItemStat::Armor] = newStat;
+					item->ItemStatValuesField()()[EPrimalItemStat::Armor] = static_cast<unsigned short>(newStat);
 					updated = true;
 				}
 			}
@@ -158,12 +159,12 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 					float newStat = 0.f;
 					bool percent = itemstat.bDisplayAsPercent;
 
-					newStat = getStatValue(durability, itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent) + 1;
+					newStat = getStatValue(static_cast<float>(durability), itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent) + 1;
 
 					if (newStat >= 65536.f)
 						newStat = 65535;
 
-					item->ItemStatValuesField()()[EPrimalItemStat::MaxDurability] = newStat;
+					item->ItemStatValuesField()()[EPrimalItemStat::MaxDurability] = static_cast<unsigned short>(newStat);
 					item->ItemDurabilityField() = item->GetItemStatModifier(EPrimalItemStat::MaxDurability);
 					updated = true;
 				}
@@ -178,12 +179,12 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 					float newStat = 0.f;
 					bool percent = itemstat.bDisplayAsPercent;
 
-					newStat = getStatValue(damage, itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
+					newStat = getStatValue(static_cast<float>(damage), itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
 
 					if (newStat >= 65536.f)
 						newStat = 65535;
 
-					item->ItemStatValuesField()()[EPrimalItemStat::WeaponDamagePercent] = newStat;
+					item->ItemStatValuesField()()[EPrimalItemStat::WeaponDamagePercent] = static_cast<unsigned short>(newStat);
 					updated = true;
 				}
 			}
@@ -241,7 +242,7 @@ FCustomItemData ArkShop::GetDinoCustomItemData(APrimalDinoCharacter* dino, UPrim
 		const double d5 = static_cast<double>(stat->DinoImprintingQualityField());
 		customItemData.CustomDataDoubles.Doubles.Add(d5);
 	}
-	customItemData.CustomDataDoubles.Doubles.Add(std::time(nullptr));
+	customItemData.CustomDataDoubles.Doubles.Add(static_cast<double>(std::time(nullptr)));
 
 	//
 	// Custom Data Strings
@@ -252,11 +253,6 @@ FCustomItemData ArkShop::GetDinoCustomItemData(APrimalDinoCharacter* dino, UPrim
 	// Custom Data Classes
 	//
 	customItemData.CustomDataClasses.Add(dinoData.DinoClass);
-
-	//
-	//	Custom Data Soft Classes
-	//
-	//customItemData.CustomDataSoftClasses.Add(dinoData.DinoClass);
 
 	//
 	// Custom Data Bytes
@@ -315,8 +311,8 @@ bool HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			head->bForceDropDestruction().Set(true);
 			head->RemoveItemFromInventory(true, false);
 
-			UClass* Class = UVictoryCore::BPLoadClass(attachmentBP);
-			UPrimalItem* item = UPrimalItem::AddNewItem(Class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			UClass* attachment_class = UVictoryCore::BPLoadClass(attachmentBP);
+			UPrimalItem* item = UPrimalItem::AddNewItem(attachment_class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
 				FProperty* setHeadAttachment = dino->FindProperty(FName("set head attachment", EFindName::FNAME_Add));
@@ -360,8 +356,8 @@ bool HandleStryder(APrimalDinoCharacter* dino, int stryderhead, int stryderchest
 			chest->bForceDropDestruction().Set(true);
 			chest->RemoveItemFromInventory(true, false);
 
-			UClass* Class = UVictoryCore::BPLoadClass(attachmentBP);
-			UPrimalItem* item = UPrimalItem::AddNewItem(Class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
+			UClass* attachment_class = UVictoryCore::BPLoadClass(attachmentBP);
+			UPrimalItem* item = UPrimalItem::AddNewItem(attachment_class, inventory, true, true, 1, true, 1, false, 0, false, nullptr, 0, false, false, true, false, false, false, AsaApi::GetApiUtils().GetWorld());
 			if (item)
 			{
 				FProperty* setChestAttachment = dino->FindProperty(FName("set chest attachment", EFindName::FNAME_Add));
@@ -394,12 +390,20 @@ void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
 		float BaseQuantity;
 	};
 
-	TArray<Gacha_ResourceStruct> X;
+	TArray<Gacha_ResourceStruct> overrides;
 	for (auto Iter = resourceOverrides.begin(); Iter != resourceOverrides.end(); ++Iter)
 	{
-		FString tempResource(Iter.key());
-		UClass* tempClass = UVictoryCore::BPLoadClass(tempResource);
-		X.Emplace(Gacha_ResourceStruct{ tempClass, Iter.value() });
+		// Runs after the points were taken: skip a bad entry instead of throwing or writing a null class
+		FString resource_blueprint(Iter.key());
+		UClass* resource_class = UVictoryCore::BPLoadClass(resource_blueprint);
+		if (resource_class == nullptr || !Iter.value().is_number())
+		{
+			Log::GetLog()->error("({} {}) Skipping GachaResources entry {}: blueprint can't be loaded or amount isn't a number",
+				__FILE__, __FUNCTION__, Iter.key());
+			continue;
+		}
+
+		overrides.Emplace(Gacha_ResourceStruct{ resource_class, Iter.value().get<float>() });
 	}
 
 	FProperty* resourceProduction = dino->FindProperty(FName("ResourceProduction", EFindName::FNAME_Find));
@@ -415,10 +419,10 @@ void HandleGacha(APrimalDinoCharacter* dino, nlohmann::json resourceOverrides)
 				int counter = 0;
 				for (auto Iter = currentList->CreateIterator(); Iter; ++Iter)
 				{
-					if (X.IsValidIndex(counter))
+					if (overrides.IsValidIndex(counter))
 					{
-						Iter->Class = X[counter].Class;
-						Iter->BaseQuantity = X[counter].BaseQuantity;
+						Iter->Class = overrides[counter].Class;
+						Iter->BaseQuantity = overrides[counter].BaseQuantity;
 					}
 
 					counter += 1;
@@ -708,6 +712,139 @@ ArkShop::ItemSpec ArkShop::ReadItemSpec(const nlohmann::json& item)
 	return spec;
 }
 
+// One explorer note: an index (number) or a named note (string, e.g. DEARJANE_EXP_NOTE_1)
+void ArkShop::AddExplorerNote(const nlohmann::json& note, ShopCommand& out)
+{
+	if (note.is_string())
+	{
+		const std::string name = note.get<std::string>();
+		if (name.empty())
+			throw std::invalid_argument("an explorer note name is empty");
+		out.note_names.push_back(name);
+		return;
+	}
+
+	const int index = note.get<int>();
+	if (index < 0)
+		throw std::invalid_argument("an explorer note index is negative");
+	out.note_indices.push_back(index);
+}
+
+// Every note of a set from the config's ExplorerNoteSets section
+void ArkShop::AddExplorerNoteSet(const std::string& set_name, ShopCommand& out)
+{
+	const auto& sets = ConfigSection(config, "ExplorerNoteSets");
+	const auto set = sets.find(set_name);
+	if (set == sets.end() || !set->is_array())
+		throw std::invalid_argument("ExplorerNoteSets has no set '" + set_name + "'");
+	for (const auto& note : *set)
+		AddExplorerNote(note, out);
+}
+
+bool ArkShop::ResolveItems(AShooterPlayerController* player_controller, const nlohmann::json& entry, const char* key,
+	int amount, std::vector<ResolvedItem>& out)
+{
+	out.clear();
+
+	try
+	{
+		const nlohmann::json entries = entry.value(key, nlohmann::json::array());
+		if (!entries.is_array())
+		{
+			throw std::runtime_error("the item list isn't an array");
+		}
+
+		for (const auto& item : entries)
+		{
+			ItemSpec spec = ReadItemSpec(item);
+
+			int total_amount;
+			if (!ArkShop::Tools::MultiplyAmount(spec.amount, amount, total_amount))
+			{
+				return false;
+			}
+
+			FString fblueprint = spec.blueprint;
+			TSubclassOf<UObject> archetype;
+			UVictoryCore::StringReferenceToClass(&archetype, &fblueprint);
+			if (archetype.uClass == nullptr)
+			{
+				Log::GetLog()->error("({} {}) Item blueprint not found: {}", __FILE__, __FUNCTION__, spec.blueprint.ToString());
+				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+				return false;
+			}
+
+			out.push_back({ std::move(spec), total_amount, archetype.uClass });
+		}
+	}
+	catch (const std::exception& exception)
+	{
+		Log::GetLog()->error("({} {}) Item list has an invalid entry: {}", __FILE__, __FUNCTION__, exception.what());
+		AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+		return false;
+	}
+
+	return true;
+}
+
+void ArkShop::GiveItems(UPrimalInventoryComponent* inventory, const std::vector<ResolvedItem>& items)
+{
+	for (const auto& [item, total_amount, itemClass] : items)
+	{
+		const float quality = item.quality;
+		const bool force_blueprint = item.force_blueprint;
+
+		bool stacksInOne = false;
+		if (itemClass)
+		{
+			UPrimalItem* itemCDO = static_cast<UPrimalItem*>(itemClass->GetDefaultObject(true));
+			if (itemCDO)
+			{
+				stacksInOne = itemCDO->GetMaxItemQuantity(AsaApi::GetApiUtils().GetWorld()) <= 1;
+			}
+		}
+
+		if (stacksInOne || force_blueprint)
+		{
+			TArray<UPrimalItem*> out_items{};
+			for (int i = 0; i < total_amount; ++i)
+			{
+				TSubclassOf<UPrimalItem> itemClassRef(itemClass);
+				UPrimalItem* new_item = UPrimalItem::AddNewItem(
+					itemClassRef,
+					inventory,
+					false,
+					false,
+					quality,
+					!force_blueprint,
+					1,
+					force_blueprint,
+					0,
+					false,
+					nullptr,
+					0,
+					false,
+					false,
+					true,
+					false,
+					false,
+					false,
+					AsaApi::GetApiUtils().GetWorld()
+				);
+
+				if (new_item != nullptr)
+					out_items.Add(new_item);
+			}
+
+			ApplyItemStats(out_items, item.armor, item.durability, item.damage);
+		}
+		else
+		{
+			inventory->IncrementItemTemplateQuantity(itemClass, total_amount, true, force_blueprint, nullptr, nullptr, false, false, false, false, true, false, false, false, false, false, nullptr);
+		}
+	}
+}
+
 bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const FString& eos_id,
 	const nlohmann::json& entries, std::vector<ShopCommand>& out)
 {
@@ -721,6 +858,25 @@ bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const F
 
 		for (const auto& entry : entries)
 		{
+			if (entry.is_object() && (entry.find("ExplorerNote") != entry.end() || entry.find("ExplorerNoteSet") != entry.end()))
+			{
+				ShopCommand note_command;
+				note_command.explorer_notes = true;
+				if (entry.find("ExplorerNote") != entry.end())
+					AddExplorerNote(entry.at("ExplorerNote"), note_command);
+				if (entry.find("ExplorerNoteSet") != entry.end())
+				{
+					const auto& set_names = entry.at("ExplorerNoteSet");
+					if (set_names.is_array())
+						for (const auto& set_name : set_names)
+							AddExplorerNoteSet(set_name.get<std::string>(), note_command);
+					else
+						AddExplorerNoteSet(set_names.get<std::string>(), note_command);
+				}
+				out.push_back(std::move(note_command));
+				continue;
+			}
+
 			const std::string command = entry.value("Command", "");
 
 			ShopCommand shop_command;
@@ -750,6 +906,14 @@ void ArkShop::RunCommands(AShooterPlayerController* player_controller, const std
 {
 	for (const auto& shop_command : commands)
 	{
+		if (shop_command.explorer_notes)
+		{
+			// Queued and given a few per second; a single note is shown to the player
+			ExplorerNotes::Queue(AsaApi::IApiUtils::GetEOSIDFromController(player_controller),
+				shop_command.note_indices, shop_command.note_names, true);
+			continue;
+		}
+
 		FString fcommand = shop_command.command;
 
 		const bool was_admin = player_controller->bIsAdmin()();
@@ -757,8 +921,8 @@ void ArkShop::RunCommands(AShooterPlayerController* player_controller, const std
 		if (!was_admin && shop_command.exec_as_admin)
 			player_controller->bIsAdmin() = true;
 
-		FString result;
-		player_controller->ConsoleCommand(&result, &fcommand, false);
+		FString command_output;
+		player_controller->ConsoleCommand(&command_output, &fcommand, false);
 
 		if (!was_admin && shop_command.exec_as_admin)
 			player_controller->bIsAdmin() = false;
@@ -829,6 +993,7 @@ void ReadConfig()
 	}
 
 	ArkShop::config = std::move(new_config);
+	ArkShop::Kits::WarnEmptyKits();
 }
 
 void ReloadConfig(APlayerController* player_controller, FString* /*unused*/, bool /*unused*/)
@@ -953,6 +1118,7 @@ void Load()
 		ArkShop::Store::Init();
 		ArkShop::Kits::Init();
 		ArkShop::StoreSell::Init();
+		ArkShop::ExplorerNotes::Init();
 
 		//Discord Functions
 		const auto discord_config = ArkShop::config.value("General", nlohmann::json::object()).value("Discord", nlohmann::json::object());
@@ -1006,6 +1172,7 @@ void Unload()
 	ArkShop::Kits::Unload();
 
 	ArkShop::StoreSell::Unload();
+	ArkShop::ExplorerNotes::Unload();
 }
 
 extern "C" __declspec(dllexport) void Plugin_Unload()
