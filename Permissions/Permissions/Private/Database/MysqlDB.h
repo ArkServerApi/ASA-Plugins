@@ -1,6 +1,10 @@
 #pragma once
 
+// The bundled mysql++11 wrapper passes size_t lengths to the C API's unsigned long parameters.
+#pragma warning(push)
+#pragma warning(disable: 4267)
 #include <mysql++11.h>
+#pragma warning(pop)
 
 #include "IDatabase.h"
 
@@ -34,12 +38,12 @@ public:
 			}
 
 			result = db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
-			                               "Id INT NOT NULL AUTO_INCREMENT,"
-			                               "EOS_Id VARCHAR(50) NOT NULL,"
-			                               "PermissionGroups VARCHAR(256) NOT NULL DEFAULT 'Default,',"
+										   "Id INT NOT NULL AUTO_INCREMENT,"
+										   "EOS_Id VARCHAR(50) NOT NULL,"
+										   "PermissionGroups VARCHAR(256) NOT NULL DEFAULT 'Default,',"
 				"TimedPermissionGroups VARCHAR(256) NOT NULL DEFAULT '',"
-			                               "PRIMARY KEY(Id),"
-			                               "UNIQUE INDEX EOS_Id_UNIQUE (EOS_Id ASC));", table_players_));
+										   "PRIMARY KEY(Id),"
+										   "UNIQUE INDEX EOS_Id_UNIQUE (EOS_Id ASC));", table_players_));
 			result = db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
 				"Id INT NOT NULL AUTO_INCREMENT,"
 				"TribeId BIGINT(11) NOT NULL,"
@@ -48,23 +52,23 @@ public:
 				"PRIMARY KEY(Id),"
 				"UNIQUE INDEX TribeId_UNIQUE (TribeId ASC));", table_tribes_));
 			result |= db_.query(fmt::format("CREATE TABLE IF NOT EXISTS {} ("
-			                                "Id INT NOT NULL AUTO_INCREMENT,"
-			                                "GroupName VARCHAR(128) NOT NULL,"
-			                                "Permissions VARCHAR(768) NOT NULL DEFAULT '',"
-			                                "PRIMARY KEY(Id),"
-			                                "UNIQUE INDEX GroupName_UNIQUE (GroupName ASC));", table_groups_));
+											"Id INT NOT NULL AUTO_INCREMENT,"
+											"GroupName VARCHAR(128) NOT NULL,"
+											"Permissions VARCHAR(768) NOT NULL DEFAULT '',"
+											"PRIMARY KEY(Id),"
+											"UNIQUE INDEX GroupName_UNIQUE (GroupName ASC));", table_groups_));
 
 			// Add default groups
 			result |= db_.query(fmt::format("INSERT INTO {} (GroupName, Permissions)"
-			                                "SELECT 'Admins', '*,'"
-			                                "WHERE NOT EXISTS(SELECT 1 FROM {} WHERE GroupName = 'Admins');",
-			                                table_groups_,
-			                                table_groups_));
+											"SELECT 'Admins', '*,'"
+											"WHERE NOT EXISTS(SELECT 1 FROM {} WHERE GroupName = 'Admins');",
+											table_groups_,
+											table_groups_));
 			result |= db_.query(fmt::format("INSERT INTO {} (GroupName)"
-			                                "SELECT 'Default'"
-			                                "WHERE NOT EXISTS(SELECT 1 FROM {} WHERE GroupName = 'Default');",
-			                                table_groups_,
-			                                table_groups_));
+											"SELECT 'Default'"
+											"WHERE NOT EXISTS(SELECT 1 FROM {} WHERE GroupName = 'Default');",
+											table_groups_,
+											table_groups_));
 
 			upgradeDatabase(db_name);
 
@@ -94,7 +98,7 @@ public:
 			return false;
 		}
 	}
-	
+
 	bool IsPlayerExists(const FString& eos_id) override
 	{
 		std::lock_guard<std::mutex> lg(playersMutex);
@@ -103,7 +107,7 @@ public:
 
 		return true;
 	}
-	
+
 	bool AddPlayer(const FString& eos_id) override
 	{
 		try
@@ -231,11 +235,11 @@ public:
 
 			FString query_groups("");
 
-			for (const FString& f : groups)
-				query_groups += f + ",";
+			for (const FString& group_name : groups)
+				query_groups += group_name + ",";
 
-			const bool res = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(query_groups.ToString()), Esc(eos_id.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(query_groups.ToString()), Esc(eos_id.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -274,8 +278,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(new_groups.ToString()), Esc(eos_id.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(new_groups.ToString()), Esc(eos_id.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -304,8 +308,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("INSERT INTO {} (GroupName) VALUES ('{}');", table_groups_, Esc(group.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("INSERT INTO {} (GroupName) VALUES ('{}');", table_groups_, Esc(group.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -342,8 +346,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("DELETE FROM {} WHERE GroupName = '{}';", table_groups_, Esc(group.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("DELETE FROM {} WHERE GroupName = '{}';", table_groups_, Esc(group.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -372,8 +376,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET Permissions = concat(Permissions, '{},') WHERE GroupName = '{}';", table_groups_, Esc(permission.ToString()), Esc(group.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET Permissions = concat(Permissions, '{},') WHERE GroupName = '{}';", table_groups_, Esc(permission.ToString()), Esc(group.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -404,7 +408,7 @@ public:
 		TArray<FString> permissions = GetGroupPermissions(group);
 
 		FString new_permissions;
-		
+
 		for (const FString& current_perm : permissions)
 		{
 			if (current_perm != permission)
@@ -413,8 +417,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET Permissions = '{}' WHERE GroupName = '{}';", table_groups_, Esc(new_permissions.ToString()), Esc(group.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET Permissions = '{}' WHERE GroupName = '{}';", table_groups_, Esc(new_permissions.ToString()), Esc(group.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -450,7 +454,7 @@ public:
 		}
 
 		// Pelayori 29-07-2025: Existing timed permissions timer extension
-		
+
 		// Permissions::IsPlayerInGroup returns also timed permissions so we can't use it to determine if the player is permanently in the group.
 		TArray<FString> permanentPlayerGroups = GetPlayerGroups(eos_id, false);
 		if (permanentPlayerGroups.Contains(group))
@@ -478,7 +482,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
@@ -493,8 +499,8 @@ public:
 		}
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(new_groups.ToString()), Esc(eos_id.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(new_groups.ToString()), Esc(eos_id.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -538,8 +544,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(new_groups.ToString()), Esc(eos_id.ToString())));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE EOS_Id = '{}';", table_players_, Esc(new_groups.ToString()), Esc(eos_id.ToString())));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -637,11 +643,11 @@ public:
 
 			FString query_groups("");
 
-			for (const FString& f : groups)
-				query_groups += f + ",";
+			for (const FString& group_name : groups)
+				query_groups += group_name + ",";
 
-			const bool res = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(query_groups.ToString()), tribeId));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(query_groups.ToString()), tribeId));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -680,8 +686,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(new_groups.ToString()), tribeId));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET PermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(new_groups.ToString()), tribeId));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -745,7 +751,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
@@ -760,8 +768,8 @@ public:
 		}
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(new_groups.ToString()), tribeId));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(new_groups.ToString()), tribeId));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}
@@ -805,8 +813,8 @@ public:
 
 		try
 		{
-			const bool res = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(new_groups.ToString()), tribeId));
-			if (!res)
+			const bool updated = db_.query(fmt::format("UPDATE {} SET TimedPermissionGroups = '{}' WHERE TribeId = {};", table_tribes_, Esc(new_groups.ToString()), tribeId));
+			if (!updated)
 			{
 				return "Unexpected DB error";
 			}

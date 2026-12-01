@@ -32,6 +32,7 @@
     <ClCompile Include="Private\SQLiteCpp\Column.cpp" />
     <ClCompile Include="Private\SQLiteCpp\Database.cpp" />
     <ClCompile Include="Private\SQLiteCpp\Exception.cpp" />
+    <ClCompile Include="Private\SQLiteCpp\Savepoint.cpp" />
     <ClCompile Include="Private\SQLiteCpp\Statement.cpp" />
     <ClCompile Include="Private\SQLiteCpp\Transaction.cpp" />
   </ItemGroup>
@@ -53,7 +54,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Ark|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
     <VCToolsVersion>
@@ -62,7 +63,7 @@
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Lethal|x64'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
-    <PlatformToolset>v143</PlatformToolset>
+    <PlatformToolset>v145</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
     <VCToolsVersion>14.39.33519</VCToolsVersion>

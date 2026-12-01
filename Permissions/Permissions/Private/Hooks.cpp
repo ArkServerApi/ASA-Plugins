@@ -11,11 +11,11 @@ namespace Permissions::Hooks
 	{
 		FString eos_id;
 		new_player->GetUniqueNetIdAsString(&eos_id);
-		
+
 		if (!database->IsPlayerExists(*eos_id))
 		{
-			const bool res = database->AddPlayer(*eos_id);
-			if (!res)
+			const bool added = database->AddPlayer(*eos_id);
+			if (!added)
 			{
 				Log::GetLog()->error("({} {}) Couldn't add player", __FILE__, __FUNCTION__);
 			}
@@ -30,8 +30,13 @@ namespace Permissions::Hooks
 		FString eos_id;
 		player_controller->GetUniqueNetIdAsString(&eos_id);
 
-			if (!IsPlayerInGroup(eos_id, "Admins"))
-				database->AddPlayerToGroup(*eos_id, "Admins");
+		// Go through the public AddPlayerToGroup so subscribers to the group-updated callbacks are told,
+		// the same as for Permissions.Add.
+		if (!IsPlayerInGroup(eos_id, "Admins"))
+		{
+			if (const auto error = Permissions::AddPlayerToGroup(eos_id, FString("Admins")))
+				Log::GetLog()->error("({} {}) Couldn't add admin {} to Admins: {}", __FILE__, __FUNCTION__, eos_id.ToString(), *error);
+		}
 
 		AShooterPlayerController_ClientNotifyAdmin_original(player_controller);
 	}

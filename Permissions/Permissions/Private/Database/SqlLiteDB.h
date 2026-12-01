@@ -10,12 +10,16 @@ class SqlLite : public IDatabase
 public:
 	explicit SqlLite(const std::string& path)
 		: db_(path.empty()
-			      ? Permissions::GetDbPath()
-			      : path, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
+				  ? Permissions::GetDbPath()
+				  : path, SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
 	{
 		try
 		{
 			db_.exec("PRAGMA journal_mode=WAL;");
+			// With WAL, NORMAL skips the flush to disk on every commit (it flushes at checkpoints instead).
+			// The database can't be corrupted by a crash or power loss; at worst the last few writes are lost.
+			// Group writes run on the game thread, so this keeps a slow disk from stalling the server on each one.
+			db_.exec("PRAGMA synchronous=NORMAL;");
 
 			db_.exec("create table if not exists Players ("
 				"Id integer primary key autoincrement not null,"
@@ -178,7 +182,7 @@ public:
 
 		return all_groups;
 	}
-	
+
 	TArray<FString> GetGroupMembers(const FString& group) override
 	{
 		TArray<FString> members;
@@ -221,8 +225,8 @@ public:
 
 			FString query_groups("");
 
-			for (const FString& f : groups)
-				query_groups += f + ",";
+			for (const FString& group_name : groups)
+				query_groups += group_name + ",";
 
 			SQLite::Statement query(db_, "UPDATE Players SET Groups = ? WHERE EOS_Id = ?;");
 			query.bind(1, query_groups.ToString());
@@ -447,7 +451,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
@@ -602,8 +608,8 @@ public:
 
 			FString query_groups("");
 
-			for (const FString& f : groups)
-				query_groups += f + ",";
+			for (const FString& group_name : groups)
+				query_groups += group_name + ",";
 
 			SQLite::Statement query(db_, "UPDATE Tribes SET Groups = ? WHERE TribeId = ?;");
 			query.bind(1, query_groups.ToString());
@@ -704,7 +710,9 @@ public:
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+					// Still active: extend by the active time only. secs counts from now and includes
+					// the delay, which doesn't apply to a group that is already running.
+					current_group->ExpireAtTime += (std::max)(secs - delaySecs, 0);
 			}
 		}
 		else
