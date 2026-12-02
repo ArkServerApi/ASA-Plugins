@@ -69,6 +69,9 @@
     <ClInclude Include="Private\Guard.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Private\Registrations.h">
+      <Filter>Private</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Private\ArkShop.cpp">
@@ -97,6 +100,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <None Include="ArkShop.def" />
     <None Include="..\Configs\config.json">
       <Filter>Configs</Filter>
     </None>

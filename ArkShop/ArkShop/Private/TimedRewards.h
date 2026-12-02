@@ -13,6 +13,7 @@ namespace ArkShop
 	{
 	public:
 		static TimedRewards& Get();
+		static void Init();
 
 		TimedRewards(const TimedRewards&) = delete;
 		TimedRewards(TimedRewards&&) = delete;
@@ -45,7 +46,7 @@ namespace ArkShop
 			TArray<RewardData> reward_callbacks;
 		};
 
-		TimedRewards();
+		TimedRewards() = default;
 		~TimedRewards() = default;
 
 		void RewardTimer();

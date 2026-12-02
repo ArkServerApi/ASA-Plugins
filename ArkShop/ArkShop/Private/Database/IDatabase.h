@@ -4,6 +4,13 @@
 
 #include <optional>
 
+enum class TransferResult
+{
+	Success,
+	InsufficientPoints,
+	Failed
+};
+
 class IDatabase
 {
 public:
@@ -33,6 +40,7 @@ public:
 	virtual bool SetPoints(const FString& eos_id, int amount) = 0;
 	virtual bool AddPoints(const FString& eos_id, int amount) = 0;
 	virtual bool SpendPoints(const FString& eos_id, int amount) = 0;
+	virtual TransferResult TransferPoints(const FString& sender, const FString& recipient, int amount) = 0;
 	virtual bool AddTotalSpent(const FString& eos_id, int amount) = 0;
 	virtual int GetTotalSpent(const FString& eos_id) = 0;
 	virtual bool DeleteAllPoints() = 0;

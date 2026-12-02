@@ -5,6 +5,7 @@
 
 #include "ArkShop.h"
 #include "Guard.h"
+#include "Registrations.h"
 #include "DBHelper.h"
 #include "ShopLog.h"
 #include "ArkShopUIHelper.h"
@@ -772,19 +773,9 @@ namespace ArkShop::Store
 
 	void Init()
 	{
-		auto& commands = AsaApi::GetCommands();
-
-		commands.AddChatCommand(GetText("BuyCmd"), Guard::Wrap<&ChatBuy>);
-		commands.AddChatCommand(GetText("ShopCmd"), Guard::Wrap<&ShowItems>);
-		commands.AddChatCommand(GetText("ShopFindCmd"), Guard::Wrap<&FindItems>);
+		Registrations::Chat(GetText("BuyCmd"), Guard::Wrap<&ChatBuy>);
+		Registrations::Chat(GetText("ShopCmd"), Guard::Wrap<&ShowItems>);
+		Registrations::Chat(GetText("ShopFindCmd"), Guard::Wrap<&FindItems>);
 	}
 
-	void Unload()
-	{
-		auto& commands = AsaApi::GetCommands();
-
-		commands.RemoveChatCommand(GetText("BuyCmd"));
-		commands.RemoveChatCommand(GetText("ShopCmd"));
-		commands.RemoveChatCommand(GetText("ShopFindCmd"));
-	}
 } // namespace Store // namespace ArkShop

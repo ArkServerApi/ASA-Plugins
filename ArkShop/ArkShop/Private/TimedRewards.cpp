@@ -1,12 +1,14 @@
 #include "TimedRewards.h"
+#include "Registrations.h"
 
 #include <Permissions.h>
 
 namespace ArkShop
 {
-	TimedRewards::TimedRewards()
+	void TimedRewards::Init()
 	{
-		AsaApi::GetCommands().AddOnTimerCallback("RewardTimer", std::bind(&TimedRewards::RewardTimer, this));
+		auto& rewards = Get();
+		Registrations::Timer("RewardTimer", [&rewards] { rewards.RewardTimer(); });
 	}
 
 	TimedRewards& TimedRewards::Get()

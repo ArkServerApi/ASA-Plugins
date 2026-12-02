@@ -6,6 +6,7 @@
 
 #include "ArkShop.h"
 #include "Guard.h"
+#include "Registrations.h"
 #include "ShopLog.h"
 #include "ArkShopUIHelper.h"
 #include "Tools.h"
@@ -871,31 +872,15 @@ namespace ArkShop::Kits
 
 	void Init()
 	{
-		auto& commands = AsaApi::GetCommands();
+		Registrations::Chat(GetText("KitCmd"), Guard::Wrap<&Kit>);
+		Registrations::Chat(GetText("BuyKitCmd"), Guard::Wrap<&BuyKit>);
 
-		commands.AddChatCommand(GetText("KitCmd"), Guard::Wrap<&Kit>);
-		commands.AddChatCommand(GetText("BuyKitCmd"), Guard::Wrap<&BuyKit>);
+		Registrations::Console("ChangeKitAmount", Guard::Wrap<&ChangeKitAmountCmd>);
+		Registrations::Console("ResetKits", Guard::Wrap<&ResetKitsCmd>);
 
-		commands.AddConsoleCommand("ChangeKitAmount", Guard::Wrap<&ChangeKitAmountCmd>);
-		commands.AddConsoleCommand("ResetKits", Guard::Wrap<&ResetKitsCmd>);
+		Registrations::Rcon("ChangeKitAmount", Guard::Wrap<&ChangeKitAmountRcon>);
 
-		commands.AddRconCommand("ChangeKitAmount", Guard::Wrap<&ChangeKitAmountRcon>);
-
-		AsaApi::GetHooks().SetHook("AShooterCharacter.AuthPostSpawnInit()", &Hook_AShooterCharacter_AuthPostSpawnInit, &AShooterCharacter_AuthPostSpawnInit_original);
+		Registrations::Hook("AShooterCharacter.AuthPostSpawnInit()", &Hook_AShooterCharacter_AuthPostSpawnInit, &AShooterCharacter_AuthPostSpawnInit_original);
 	}
 
-	void Unload()
-	{
-		auto& commands = AsaApi::GetCommands();
-
-		commands.RemoveChatCommand(GetText("KitCmd"));
-		commands.RemoveChatCommand(GetText("BuyKitCmd"));
-
-		commands.RemoveConsoleCommand("ChangeKitAmount");
-		commands.RemoveConsoleCommand("ResetKits");
-
-		commands.RemoveRconCommand("ChangeKitAmount");
-
-		AsaApi::GetHooks().DisableHook("AShooterCharacter.AuthPostSpawnInit()", &Hook_AShooterCharacter_AuthPostSpawnInit);
-	}
 } // namespace Kits // namespace ArkShop

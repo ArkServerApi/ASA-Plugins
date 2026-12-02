@@ -1,0 +1,89 @@
+#pragma once
+
+#include <exception>
+#include <functional>
+#include <stdexcept>
+#include <vector>
+
+#include <API/Ark/Ark.h>
+
+namespace ArkShop::Registrations
+{
+	inline std::vector<std::function<void()>> cleanup;
+
+	template <auto Add, auto Remove, typename Callback>
+	void Command(const FString& name, Callback callback)
+	{
+		cleanup.emplace_back([name] { (AsaApi::GetCommands().*Remove)(name); });
+		try
+		{
+			(AsaApi::GetCommands().*Add)(name, callback);
+		}
+		catch (...)
+		{
+			cleanup.pop_back();
+			throw;
+		}
+	}
+
+	inline void Chat(const FString& name, auto callback)
+	{
+		Command<&AsaApi::ICommands::AddChatCommand, &AsaApi::ICommands::RemoveChatCommand>(name, callback);
+	}
+
+	inline void Console(const FString& name, auto callback)
+	{
+		Command<&AsaApi::ICommands::AddConsoleCommand, &AsaApi::ICommands::RemoveConsoleCommand>(name, callback);
+	}
+
+	inline void Rcon(const FString& name, auto callback)
+	{
+		Command<&AsaApi::ICommands::AddRconCommand, &AsaApi::ICommands::RemoveRconCommand>(name, callback);
+	}
+
+	inline void Timer(const FString& name, auto callback)
+	{
+		Command<&AsaApi::ICommands::AddOnTimerCallback, &AsaApi::ICommands::RemoveOnTimerCallback>(name, callback);
+	}
+
+	template <typename T>
+	void Hook(const std::string& name, LPVOID detour, T** original)
+	{
+		cleanup.emplace_back([name, detour]
+		{
+			if (!AsaApi::GetHooks().DisableHook(name, detour))
+				Log::GetLog()->error("ArkShop couldn't remove hook {}", name);
+		});
+		try
+		{
+			if (!AsaApi::GetHooks().SetHook(name, detour, original))
+				throw std::runtime_error("couldn't install hook " + name);
+		}
+		catch (...)
+		{
+			cleanup.pop_back();
+			throw;
+		}
+	}
+
+	inline void Clear()
+	{
+		while (!cleanup.empty())
+		{
+			auto remove = std::move(cleanup.back());
+			cleanup.pop_back();
+			try
+			{
+				remove();
+			}
+			catch (const std::exception& error)
+			{
+				Log::GetLog()->error("ArkShop couldn't undo a registration: {}", error.what());
+			}
+			catch (...)
+			{
+				Log::GetLog()->error("ArkShop couldn't undo a registration: unknown error");
+			}
+		}
+	}
+}

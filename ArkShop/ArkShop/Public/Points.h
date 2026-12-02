@@ -5,7 +5,6 @@
 namespace ArkShop::Points
 {
 	void Init();
-	void Unload();
 
 	/**
 	* \brief Add points to the specific player
