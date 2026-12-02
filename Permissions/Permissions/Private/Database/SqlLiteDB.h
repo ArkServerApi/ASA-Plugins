@@ -88,6 +88,7 @@ public:
 
 	bool AddPlayer(const FString& eos_id) override
 	{
+		const LocalWrite write(*this);
 		try
 		{
 			SQLite::Statement query(db_, "INSERT INTO Players (EOS_Id, Groups) VALUES (?, ?);");
@@ -204,6 +205,7 @@ public:
 
 	std::optional<std::string> AddPlayerToGroup(const FString& eos_id, const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsPlayerExists(eos_id))
 			AddPlayer(eos_id);
 
@@ -243,6 +245,7 @@ public:
 
 	std::optional<std::string> RemovePlayerFromGroup(const FString& eos_id, const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsPlayerExists(eos_id) || !IsGroupExists(group))
 			return "Player or group does not exist";
 
@@ -280,6 +283,7 @@ public:
 
 	std::optional<std::string> AddGroup(const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (auto invalid = ValidateGroupName(group))
 			return invalid;
 
@@ -306,6 +310,7 @@ public:
 
 	std::optional<std::string> RemoveGroup(const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsGroupExists(group))
 			return "Group does not exist";
 
@@ -338,6 +343,7 @@ public:
 
 	std::optional<std::string> GroupGrantPermission(const FString& group, const FString& permission) override
 	{
+		const LocalWrite write(*this);
 		if (!IsGroupExists(group))
 			return "Group does not exist";
 
@@ -367,6 +373,7 @@ public:
 
 	std::optional<std::string> GroupRevokePermission(const FString& group, const FString& permission) override
 	{
+		const LocalWrite write(*this);
 		if (!IsGroupExists(group))
 			return "Group does not exist";
 
@@ -404,6 +411,7 @@ public:
 
 	std::optional<std::string> AddPlayerToTimedGroup(const FString& eos_id, const FString& group, int secs, int delaySecs) override
 	{
+		const LocalWrite write(*this);
 		if (!IsPlayerExists(eos_id))
 			AddPlayer(eos_id);
 
@@ -482,6 +490,7 @@ public:
 
 	std::optional<std::string> RemovePlayerFromTimedGroup(const FString& eos_id, const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsPlayerExists(eos_id) || !IsGroupExists(group))
 			return "Player or group does not exist";
 
@@ -536,6 +545,7 @@ public:
 
 	bool AddTribe(int tribeId) override
 	{
+		const LocalWrite write(*this);
 		try
 		{
 			SQLite::Statement query(db_, "INSERT INTO Tribes (TribeId) VALUES (?);");
@@ -585,6 +595,7 @@ public:
 
 	std::optional<std::string> AddTribeToGroup(int tribeId, const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsTribeExists(tribeId))
 			AddTribe(tribeId);
 
@@ -624,6 +635,7 @@ public:
 
 	std::optional<std::string> RemoveTribeFromGroup(int tribeId, const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsTribeExists(tribeId) || !IsGroupExists(group))
 			return "Tribe or group does not exist";
 
@@ -661,6 +673,7 @@ public:
 
 	std::optional<std::string> AddTribeToTimedGroup(int tribeId, const FString& group, int secs, int delaySecs) override
 	{
+		const LocalWrite write(*this);
 		if (!IsTribeExists(tribeId))
 			AddTribe(tribeId);
 
@@ -739,6 +752,7 @@ public:
 
 	std::optional<std::string> RemoveTribeFromTimedGroup(int tribeId, const FString& group) override
 	{
+		const LocalWrite write(*this);
 		if (!IsTribeExists(tribeId) || !IsGroupExists(group))
 			return "Tribe or group does not exist";
 
@@ -778,10 +792,10 @@ public:
 		return {};
 	}
 
-	void Init() override
+	bool Init() override
 	{
 		// Read everything without holding the cache locks, then swap. A table that failed to read keeps its current cache.
-		ApplySync(InitGroups(), InitPlayers(), InitTribes());
+		return ReadAndApplySync();
 	}
 
 	std::optional<std::unordered_map<std::string, std::string>> InitGroups() override

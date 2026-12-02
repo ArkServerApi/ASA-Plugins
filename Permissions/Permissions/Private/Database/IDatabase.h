@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "../CachedPermission.h"
 #include "../Public/Permissions.h"
 #include "API/ARK/Other.h"
@@ -43,7 +45,8 @@ public:
 	virtual std::optional<std::string> AddTribeToTimedGroup(int tribeId, const FString& group, int secs, int delaySecs) = 0;
 	virtual std::optional<std::string> RemoveTribeFromTimedGroup(int tribeId, const FString& group) = 0;
 
-	virtual void Init() = 0;
+	// False means a local write overlapped the snapshot and the caller should retry.
+	virtual bool Init() = 0;
 	// Each returns nullopt if the read failed, so a failed sync keeps the current cache instead of emptying it.
 	virtual std::optional<std::unordered_map<std::string, std::string>> InitGroups() = 0;
 	virtual std::optional<std::unordered_map<FString, CachedPermission, FStringHash, FStringEqual>> InitPlayers() = 0;
@@ -77,6 +80,30 @@ public:
 	}
 
 protected:
+	// Mark the entire local write, including SQL and the cache update. Compound writes can nest.
+	class LocalWrite
+	{
+	public:
+		explicit LocalWrite(IDatabase& database) : database_(database)
+		{
+			std::lock_guard lock(database_.syncStateMutex_);
+			++database_.activeWrites_;
+			++database_.writeGeneration_;
+		}
+
+		~LocalWrite()
+		{
+			std::lock_guard lock(database_.syncStateMutex_);
+			--database_.activeWrites_;
+		}
+
+		LocalWrite(const LocalWrite&) = delete;
+		LocalWrite& operator=(const LocalWrite&) = delete;
+
+	private:
+		IDatabase& database_;
+	};
+
 	// Group names are stored inside comma-separated lists and "delay;expire;name" timed entries,
 	// so a ',' or ';' in a name would corrupt every row that references it.
 	static std::optional<std::string> ValidateGroupName(const FString& group)
@@ -89,30 +116,39 @@ protected:
 		return {};
 	}
 
-	// Swaps in freshly read maps. Called with maps built outside the locks, so permission checks
-	// on the game thread never wait for a database read.
-	void ApplySync(std::optional<std::unordered_map<std::string, std::string>> groups,
-		std::optional<std::unordered_map<FString, CachedPermission, FStringHash, FStringEqual>> players,
-		std::optional<std::unordered_map<int, CachedPermission>> tribes)
+	bool ReadAndApplySync()
 	{
+		std::uint64_t generation;
+		{
+			std::lock_guard lock(syncStateMutex_);
+			if (activeWrites_ != 0)
+				return false;
+			generation = writeGeneration_;
+		}
+
+		auto groups = InitGroups();
+		auto players = InitPlayers();
+		auto tribes = InitTribes();
+
+		// Publish under the generation lock so a local write cannot start between the check and swap.
+		std::scoped_lock lock(syncStateMutex_, groupsMutex, playersMutex, tribesMutex);
+		if (generation != writeGeneration_)
+			return false;
+
 		if (groups)
-		{
-			std::lock_guard<std::mutex> lg(groupsMutex);
 			permissionGroups.swap(*groups);
-		}
 		if (players)
-		{
-			std::lock_guard<std::mutex> lg(playersMutex);
 			permissionPlayers.swap(*players);
-		}
 		if (tribes)
-		{
-			std::lock_guard<std::mutex> lg(tribesMutex);
 			permissionTribes.swap(*tribes);
-		}
+		return true;
 	}
 
 private:
+	std::mutex syncStateMutex_;
+	std::uint64_t writeGeneration_ = 0;
+	unsigned int activeWrites_ = 0;
+
 	template <typename Map, typename Key>
 	static bool FindCallbackGroups(Map& map, const Key& key, const FString& callbackName, TArray<FString>& out)
 	{

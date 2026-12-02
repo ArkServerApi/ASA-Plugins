@@ -859,30 +859,31 @@ namespace Permissions
 	}
 
 	std::atomic<bool> syncInProgress{ false };
+	std::atomic<bool> syncRetryPending{ false };
 
 	void DatabaseSync()
 	{
-		if (!pool)
+		if (!pool || (!syncRetryPending && difftime(time(0), lastDatabaseSyncTime) < SyncFrequency))
 			return;
 
-		if (difftime(time(0), lastDatabaseSyncTime) >= SyncFrequency)
-		{
-			// Skip this round if the previous sync is still reading (slow or unreachable database),
-			// rather than queueing overlapping reads on the same connection.
-			bool expected = false;
-			if (syncInProgress.compare_exchange_strong(expected, true))
-			{
-				pool->push_task(
-					[]()
-					{
-						database->Init();
-						syncInProgress = false;
-					}
-				);
-			}
+		bool expected = false;
+		if (!syncInProgress.compare_exchange_strong(expected, true))
+			return;
 
-			lastDatabaseSyncTime = time(0);
-		}
+		lastDatabaseSyncTime = time(0);
+		syncRetryPending = false;
+		pool->push_task([]()
+		{
+			try
+			{
+				syncRetryPending = !database->Init();
+			}
+			catch (const std::exception& error)
+			{
+				Log::GetLog()->error("Permissions database sync failed: {}", error.what());
+			}
+			syncInProgress = false;
+		});
 	}
 
 	// Reads config.json. On failure, logs why and returns false, leaving the current settings untouched.
@@ -955,12 +956,8 @@ namespace Permissions
 	{
 		Log::Get().Init("Permission");
 
-		// A missing or broken config.json doesn't stop the plugin: it runs on defaults (SQLite at the default path).
 		if (!ReadConfig())
-		{
-			Log::GetLog()->error("Using default settings");
-			config = nlohmann::json::object();
-		}
+			throw std::runtime_error("Permissions requires a readable, valid config.json");
 
 		SyncFrequency = config.value("ClusterSyncTime", 60);
 		if (SyncFrequency < 20)
@@ -1044,6 +1041,11 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
 		try
 		{
 			Permissions::Load();
+		}
+		catch (const std::exception& error)
+		{
+			Log::GetLog()->error("Permissions failed to start: {}", error.what());
+			return FALSE;
 		}
 		catch (...)
 		{
