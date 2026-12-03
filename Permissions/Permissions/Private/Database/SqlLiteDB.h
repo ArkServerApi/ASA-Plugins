@@ -429,13 +429,18 @@ public:
 				groups.Add(TimedGroup{ group, delayUntilSecs, ExpireAtSecs });
 			else
 			{
-				if (current_group->ExpireAtTime < std::time(nullptr))
+				const auto now = std::time(nullptr);
+				if (current_group->ExpireAtTime <= now)
 				{
 					current_group->ExpireAtTime = ExpireAtSecs;
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+				{
+					// Keep the existing extension behavior while the group is waiting to activate.
+					const int extension = current_group->DelayUntilTime > now ? secs : (std::max)(secs - delaySecs, 0);
+					current_group->ExpireAtTime += extension;
+				}
 			}
 		}
 		else
@@ -692,13 +697,18 @@ public:
 				groups.Add(TimedGroup{ group, delayUntilSecs, ExpireAtSecs });
 			else
 			{
-				if (current_group->ExpireAtTime < std::time(nullptr))
+				const auto now = std::time(nullptr);
+				if (current_group->ExpireAtTime <= now)
 				{
 					current_group->ExpireAtTime = ExpireAtSecs;
 					current_group->DelayUntilTime = delayUntilSecs;
 				}
 				else
-					current_group->ExpireAtTime += secs;
+				{
+					// Keep the existing extension behavior while the group is waiting to activate.
+					const int extension = current_group->DelayUntilTime > now ? secs : (std::max)(secs - delaySecs, 0);
+					current_group->ExpireAtTime += extension;
+				}
 			}
 		}
 		else
