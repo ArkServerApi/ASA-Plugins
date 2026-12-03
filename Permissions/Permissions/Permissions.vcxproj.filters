@@ -71,6 +71,9 @@
     <ClCompile Include="Private\SQLiteCpp\Exception.cpp">
       <Filter>Private\Sqlite</Filter>
     </ClCompile>
+    <ClCompile Include="Private\SQLiteCpp\Savepoint.cpp">
+      <Filter>Private\Sqlite</Filter>
+    </ClCompile>
     <ClCompile Include="Private\SQLiteCpp\Statement.cpp">
       <Filter>Private\Sqlite</Filter>
     </ClCompile>
