@@ -23,4 +23,5 @@ namespace ArkShop::Kits
 	SHOP_API bool IsKitExists(const FString& kit_name);
 
 	void InitKitData(const FString& eos_id);
+	void WarnEmptyKits();
 } // namespace Kits // namespace ArkShop

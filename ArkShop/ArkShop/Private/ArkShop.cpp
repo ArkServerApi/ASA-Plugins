@@ -643,6 +643,7 @@ void ReloadConfig(APlayerController* player_controller, FString* /*unused*/, boo
 	try
 	{
 		ReadConfig();
+		ArkShop::Kits::WarnEmptyKits();
 
 		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
 			ArkShopUI::Reload();
@@ -665,6 +666,7 @@ void ReloadConfigRcon(RCONClientConnection* rcon_connection, RCONPacket* rcon_pa
 	try
 	{
 		ReadConfig();
+		ArkShop::Kits::WarnEmptyKits();
 
 		if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
 			ArkShopUI::Reload();
@@ -703,6 +705,7 @@ void Load()
 	try
 	{
 		ReadConfig();
+		ArkShop::Kits::WarnEmptyKits();
 	}
 	catch (const std::exception& error)
 	{

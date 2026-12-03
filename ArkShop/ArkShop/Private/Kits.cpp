@@ -10,6 +10,54 @@
 
 namespace ArkShop::Kits
 {
+	namespace
+	{
+		bool KitGivesNothing(const nlohmann::json& kit_entry)
+		{
+			for (const auto* key : {"Items", "Dinos", "Commands"})
+			{
+				const auto entries = kit_entry.find(key);
+				if (entries != kit_entry.end() && entries->is_array() && !entries->empty())
+					return false;
+			}
+			return true;
+		}
+
+		bool RejectEmptyKit(AShooterPlayerController* player_controller, const FString& kit_name, bool notify_player)
+		{
+			const auto kits = config.find("Kits");
+			if (kits == config.end() || !kits->is_object())
+				return false;
+
+			const auto kit_name_str = kit_name.ToString();
+			const auto kit = kits->find(kit_name_str);
+			if (kit == kits->end() || !KitGivesNothing(*kit))
+				return false;
+
+			Log::GetLog()->warn("Kit '{}' has no configured rewards", kit_name_str);
+			if (notify_player)
+			{
+				const auto message = GetText("ConfigError");
+				const auto* text = message == "No message" ? L"This isn't set up correctly. Please tell an admin." : *message;
+				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), text);
+			}
+			return true;
+		}
+	}
+
+	void WarnEmptyKits()
+	{
+		const auto kits = config.find("Kits");
+		if (kits == config.end() || !kits->is_object())
+			return;
+
+		for (auto iter = kits->begin(); iter != kits->end(); ++iter)
+		{
+			if (iter->is_object() && KitGivesNothing(*iter))
+				Log::GetLog()->warn("Kit '{}' has no Items, Dinos or Commands and cannot be bought or redeemed", iter.key());
+		}
+	}
+
 	DECLARE_HOOK(AShooterCharacter_AuthPostSpawnInit, void, AShooterCharacter*);
 
 	/**
@@ -329,6 +377,8 @@ namespace ArkShop::Kits
 					*GetText("OnlyOnSpawnKit"));
 				return;
 			}
+			if (RejectEmptyKit(player_controller, kit_name, should_log))
+				return;
 
 			if (const int kit_amount = GetKitAmount(eos_id, kit_name);
 				kit_amount > 0 && ChangeKitAmount(kit_name, -1, eos_id, senderPlatform))
@@ -549,6 +599,8 @@ namespace ArkShop::Kits
 						*GetText("CantBuyKit"));
 					return;
 				}
+				if (RejectEmptyKit(player_controller, kit_name, true))
+					return;
 
 				const int final_price = price * amount;
 				if (final_price <= 0)
