@@ -15,7 +15,11 @@ public:
 	{
 		try
 		{
-			db_.exec("PRAGMA journal_mode=WAL;");
+			if (db_.execAndGet("PRAGMA journal_mode=WAL;").getString() == "wal")
+			{
+				// NORMAL avoids the per-commit WAL sync. A system crash or power loss can roll back recent writes.
+				db_.exec("PRAGMA synchronous=NORMAL;");
+			}
 
 			db_.exec("create table if not exists Players ("
 				"Id integer primary key autoincrement not null,"
