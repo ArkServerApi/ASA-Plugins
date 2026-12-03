@@ -119,12 +119,12 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 					float newStat = 0.f;
 					bool percent = itemstat.bDisplayAsPercent;
 
-					newStat = getStatValue(armor, itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
+					newStat = getStatValue(static_cast<float>(armor), itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
 
 					if (newStat >= 65536.f)
 						newStat = 65535;
 
-					item->ItemStatValuesField()()[EPrimalItemStat::Armor] = newStat;
+					item->ItemStatValuesField()()[EPrimalItemStat::Armor] = static_cast<unsigned short>(newStat);
 					updated = true;
 				}
 			}
@@ -138,12 +138,12 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 					float newStat = 0.f;
 					bool percent = itemstat.bDisplayAsPercent;
 
-					newStat = getStatValue(durability, itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent) + 1;
+					newStat = getStatValue(static_cast<float>(durability), itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent) + 1;
 
 					if (newStat >= 65536.f)
 						newStat = 65535;
 
-					item->ItemStatValuesField()()[EPrimalItemStat::MaxDurability] = newStat;
+					item->ItemStatValuesField()()[EPrimalItemStat::MaxDurability] = static_cast<unsigned short>(newStat);
 					item->ItemDurabilityField() = item->GetItemStatModifier(EPrimalItemStat::MaxDurability);
 					updated = true;
 				}
@@ -158,12 +158,12 @@ void ArkShop::ApplyItemStats(TArray<UPrimalItem*> items, int armor, int durabili
 					float newStat = 0.f;
 					bool percent = itemstat.bDisplayAsPercent;
 
-					newStat = getStatValue(damage, itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
+					newStat = getStatValue(static_cast<float>(damage), itemstat.InitialValueConstant, itemstat.RandomizerRangeMultiplier, itemstat.StateModifierScale, percent);
 
 					if (newStat >= 65536.f)
 						newStat = 65535;
 
-					item->ItemStatValuesField()()[EPrimalItemStat::WeaponDamagePercent] = newStat;
+					item->ItemStatValuesField()()[EPrimalItemStat::WeaponDamagePercent] = static_cast<unsigned short>(newStat);
 					updated = true;
 				}
 			}
@@ -221,7 +221,7 @@ FCustomItemData ArkShop::GetDinoCustomItemData(APrimalDinoCharacter* dino, UPrim
 		const double d5 = static_cast<double>(stat->DinoImprintingQualityField());
 		customItemData.CustomDataDoubles.Doubles.Add(d5);
 	}
-	customItemData.CustomDataDoubles.Doubles.Add(std::time(nullptr));
+	customItemData.CustomDataDoubles.Doubles.Add(static_cast<double>(std::time(nullptr)));
 
 	//
 	// Custom Data Strings
