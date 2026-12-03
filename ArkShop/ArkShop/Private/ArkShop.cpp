@@ -6,6 +6,7 @@
 #include "Registrations.h"
 
 #include <fstream>
+#include <limits>
 
 #include <Permissions.h>
 #include <DBHelper.h>
@@ -15,6 +16,7 @@
 
 #include "StoreSell.h"
 #include "TimedRewards.h"
+#include "ExplorerNotes.h"
 #include <ArkShopUIHelper.h>
 #include "Helpers.h"
 
@@ -708,6 +710,38 @@ ArkShop::ItemSpec ArkShop::ReadItemSpec(const nlohmann::json& item)
 	return spec;
 }
 
+// One explorer note: an index (number) or a named note (string, e.g. DEARJANE_EXP_NOTE_1)
+void ArkShop::AddExplorerNote(const nlohmann::json& note, ShopCommand& out)
+{
+	if (note.is_string())
+	{
+		const std::string name = note.get<std::string>();
+		if (name.empty())
+			throw std::invalid_argument("an explorer note name is empty");
+		out.note_names.push_back(name);
+		return;
+	}
+
+	if (!note.is_number_integer())
+		throw std::invalid_argument("an explorer note must be an integer index or a name");
+
+	const double index = note.get<double>();
+	if (index < 0 || index > (std::numeric_limits<int>::max)())
+		throw std::invalid_argument("an explorer note index is out of range");
+	out.note_indices.push_back(static_cast<int>(index));
+}
+
+// Every note of a set from the config's ExplorerNoteSets section
+void ArkShop::AddExplorerNoteSet(const std::string& set_name, ShopCommand& out)
+{
+	const auto& sets = ConfigSection(config, "ExplorerNoteSets");
+	const auto set = sets.find(set_name);
+	if (set == sets.end() || !set->is_array())
+		throw std::invalid_argument("ExplorerNoteSets has no set '" + set_name + "'");
+	for (const auto& note : *set)
+		AddExplorerNote(note, out);
+}
+
 bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const FString& eos_id,
 	const nlohmann::json& entries, std::vector<ShopCommand>& out)
 {
@@ -721,6 +755,25 @@ bool ArkShop::BuildCommands(AShooterPlayerController* player_controller, const F
 
 		for (const auto& entry : entries)
 		{
+			if (entry.is_object() && (entry.find("ExplorerNote") != entry.end() || entry.find("ExplorerNoteSet") != entry.end()))
+			{
+				ShopCommand note_command;
+				note_command.explorer_notes = true;
+				if (entry.find("ExplorerNote") != entry.end())
+					AddExplorerNote(entry.at("ExplorerNote"), note_command);
+				if (entry.find("ExplorerNoteSet") != entry.end())
+				{
+					const auto& set_names = entry.at("ExplorerNoteSet");
+					if (set_names.is_array())
+						for (const auto& set_name : set_names)
+							AddExplorerNoteSet(set_name.get<std::string>(), note_command);
+					else
+						AddExplorerNoteSet(set_names.get<std::string>(), note_command);
+				}
+				out.push_back(std::move(note_command));
+				continue;
+			}
+
 			const std::string command = entry.value("Command", "");
 
 			ShopCommand shop_command;
@@ -750,6 +803,14 @@ void ArkShop::RunCommands(AShooterPlayerController* player_controller, const std
 {
 	for (const auto& shop_command : commands)
 	{
+		if (shop_command.explorer_notes)
+		{
+			// Queued and given a few per second; a single note is shown to the player
+			ExplorerNotes::Queue(AsaApi::IApiUtils::GetEOSIDFromController(player_controller),
+				shop_command.note_indices, shop_command.note_names, true);
+			continue;
+		}
+
 		FString fcommand = shop_command.command;
 
 		const bool was_admin = player_controller->bIsAdmin()();
@@ -955,6 +1016,7 @@ void Load()
 		ArkShop::Store::Init();
 		ArkShop::Kits::Init();
 		ArkShop::StoreSell::Init();
+		ArkShop::ExplorerNotes::Init();
 
 		const FString help = ArkShop::GetText("HelpCmd");
 		if (help != AsaApi::Tools::Utf8Decode("No message").c_str())
@@ -990,6 +1052,7 @@ void Load()
 void Unload()
 {
 	ArkShop::Registrations::Clear();
+	ArkShop::ExplorerNotes::Unload();
 	ArkShop::database.reset();
 }
 
