@@ -39,6 +39,9 @@
     <ClInclude Include="Private\TimedRewards.h">
       <Filter>Private</Filter>
     </ClInclude>
+    <ClInclude Include="Private\ExplorerNotes.h">
+      <Filter>Private</Filter>
+    </ClInclude>
     <ClInclude Include="Public\Kits.h">
       <Filter>Private\Public</Filter>
     </ClInclude>
@@ -84,6 +87,9 @@
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\TimedRewards.cpp">
+      <Filter>Private</Filter>
+    </ClCompile>
+    <ClCompile Include="Private\ExplorerNotes.cpp">
       <Filter>Private</Filter>
     </ClCompile>
     <ClCompile Include="Private\Kits.cpp">

@@ -55,6 +55,10 @@ namespace ArkShop
 	 */
 	ItemSpec ReadItemSpec(const nlohmann::json& item);
 
+	struct ShopCommand;
+	void AddExplorerNote(const nlohmann::json& note, ShopCommand& out);
+	void AddExplorerNoteSet(const std::string& set_name, ShopCommand& out);
+
 	/**
 	 * \brief A console command of a shop entry or kit, already formatted for the player
 	 */
@@ -62,6 +66,12 @@ namespace ArkShop
 	{
 		FString command;
 		bool exec_as_admin = false;
+		// An entry with "ExplorerNote" or "ExplorerNoteSet" instead of "Command": the notes are unlocked for
+		// the player directly (the GiveExplorerNote cheat doesn't run for non-admin players, even with
+		// ExecuteAsAdmin), a few per second (see ExplorerNotes.h).
+		bool explorer_notes = false;
+		std::vector<int> note_indices;
+		std::vector<std::string> note_names;   // named notes, e.g. DEARJANE_EXP_NOTE_1
 	};
 
 	/**
