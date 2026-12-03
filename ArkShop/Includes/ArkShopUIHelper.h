@@ -10,14 +10,14 @@
 #include <API/ARK/Ark.h>
 
 #ifdef ArkShopUI_EXPORTS
-#define ARK_API __declspec(dllexport)
+#define ARKSHOPUI_API __declspec(dllexport)
 #else
-#define ARK_API
+#define ARKSHOPUI_API
 #endif
 
 namespace ArkShopUI
 {
-	inline ARK_API bool RequestUI(const FString& eos_id)
+	inline ARKSHOPUI_API bool RequestUI(const FString& eos_id)
 	{
 		using T = bool (*) (const FString&);
 
@@ -30,7 +30,7 @@ namespace ArkShopUI
 		return addr(eos_id);
 	}
 
-	inline ARK_API bool CanUseMod(const FString& eos_id)
+	inline ARKSHOPUI_API bool CanUseMod(const FString& eos_id)
 	{
 		using T = bool (*) (const FString&);
 
@@ -43,7 +43,7 @@ namespace ArkShopUI
 		return addr(eos_id);
 	}
 
-	inline ARK_API bool Reload()
+	inline ARKSHOPUI_API bool Reload()
 	{
 		using T = bool (*) ();
 
@@ -56,7 +56,7 @@ namespace ArkShopUI
 		return addr();
 	}
 
-	inline ARK_API bool UpdatePoints(const FString& eos_id, int points)
+	inline ARKSHOPUI_API bool UpdatePoints(const FString& eos_id, int points)
 	{
 		using T = bool (*) (const FString&, int);
 
@@ -69,7 +69,7 @@ namespace ArkShopUI
 		return addr(eos_id, points);
 	}
 
-	inline ARK_API bool PlayerKits(const FString& eos_id, FString kitdata)
+	inline ARKSHOPUI_API bool PlayerKits(const FString& eos_id, FString kitdata)
 	{
 		using T = bool (*) (const FString&, FString);
 
@@ -82,7 +82,7 @@ namespace ArkShopUI
 		return addr(eos_id, kitdata);
 	}
 
-	inline ARK_API void EnsureBuff(const FString& eos_id)
+	inline ARKSHOPUI_API void EnsureBuff(const FString& eos_id)
 	{
 		using T = void (*) (const FString&);
 
