@@ -1,6 +1,10 @@
 #pragma once
 
+// The bundled mysql++11 wrapper passes size_t lengths to the C API's unsigned long parameters.
+#pragma warning(push)
+#pragma warning(disable: 4267)
 #include <mysql++11.h>
+#pragma warning(pop)
 #include <limits>
 
 #include "IDatabase.h"
