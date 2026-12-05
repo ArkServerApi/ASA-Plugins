@@ -5,7 +5,6 @@
 namespace ArkShop::Points
 {
 	void Init();
-	void Unload();
 
 	/**
 	* \brief Add points to the specific player
@@ -31,6 +30,12 @@ namespace ArkShop::Points
 	SHOP_API int GetPoints(const FString& eos_id);
 
 	int GetTotalSpent(const FString& eos_id);
+
+	/**
+	* \brief Gives back points taken for a purchase that failed: adds them without the "received points"
+	* message and takes them off TotalSpent. Exported so ArkShopUI can undo a cross-map trade quietly.
+	*/
+	SHOP_API bool RefundPoints(int amount, const FString& eos_id);
 
 	/**
 	* \brief Change points amount for the specific player

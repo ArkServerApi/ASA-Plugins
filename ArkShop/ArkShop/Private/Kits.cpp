@@ -5,35 +5,90 @@
 #include <Points.h>
 
 #include "ArkShop.h"
+#include "Guard.h"
+#include "Registrations.h"
 #include "ShopLog.h"
 #include "ArkShopUIHelper.h"
+#include "Tools.h"
 
 namespace ArkShop::Kits
 {
 	DECLARE_HOOK(AShooterCharacter_AuthPostSpawnInit, void, AShooterCharacter*);
 
 	/**
-	 * \brief Returns kits info of specific player
+	 * \brief The Kits section of the config, or an empty object if it is missing. Never copies it.
 	 */
-	nlohmann::basic_json<> GetPlayerKitsConfig(const FString& eos_id)
+	const nlohmann::json& KitsConfig()
 	{
-		const std::string kits_config = database->GetPlayerKits(eos_id);
+		static const nlohmann::json empty = nlohmann::json::object();
 
-		nlohmann::json conf = nlohmann::json::object();
+		const auto iter = config.find("Kits");
+		return iter != config.end() && iter->is_object() ? *iter : empty;
+	}
+
+	/**
+	 * \brief The config entry of a kit, or nullptr if there is none
+	 */
+	const nlohmann::json* FindKitConfig(const std::string& kit_name)
+	{
+		const auto& kits = KitsConfig();
+
+		const auto iter = kits.find(kit_name);
+		return iter != kits.end() && iter->is_object() ? &*iter : nullptr;
+	}
+
+	/**
+	 * \brief Returns kits info of specific player, or nullopt if it couldn't be read.
+	 *
+	 * A failed read must never be saved back: kits missing from the saved data fall back to
+	 * DefaultAmount, so saving an empty object would hand used kits back to the player.
+	 */
+	std::optional<nlohmann::json> GetPlayerKitsConfig(const FString& eos_id)
+	{
+		if (!database)
+			return std::nullopt;
+
+		const auto kits_config = database->GetPlayerKits(eos_id);
+		if (!kits_config)
+			return std::nullopt;
+
+		// std::in_place: json's templated conversion operator makes a plain conversion to optional<json> ambiguous
+		if (kits_config->empty())
+			return std::optional<nlohmann::json>(std::in_place, nlohmann::json::object());
 
 		try
 		{
-			if (kits_config.length() >= 2 && (kits_config.substr(0, 1) == "{" || kits_config.substr(kits_config.length() - 1, 1) == "}"))
-				conf = nlohmann::json::parse(kits_config);
-			else
-				conf = nlohmann::json::parse("{}");
+			auto conf = nlohmann::json::parse(*kits_config);
+			if (conf.is_object())
+				return std::optional<nlohmann::json>(std::in_place, std::move(conf));
+
+			Log::GetLog()->error("({} {}) The kit data of {} is not a JSON object", __FILE__, __FUNCTION__, eos_id.ToString());
 		}
 		catch (const std::exception& exception)
 		{
-			Log::GetLog()->error("({} {}) Couldn't parse config: {}", __FILE__, __FUNCTION__, exception.what());
+			Log::GetLog()->error("({} {}) Couldn't parse the kit data of {}: {}", __FILE__, __FUNCTION__, eos_id.ToString(), exception.what());
 		}
 
-		return conf;
+		return std::nullopt;
+	}
+
+	/**
+	 * \brief Kit count from the player's saved data, or the kit's DefaultAmount if the player has no entry for it
+	 */
+	int StoredKitAmount(const nlohmann::json& player_kits, const std::string& kit_name)
+	{
+		const auto stored = player_kits.find(kit_name);
+		if (stored != player_kits.end())
+		{
+			if (!stored->is_object())
+				return 0;
+
+			const auto amount = stored->find("Amount");
+			return amount != stored->end() && amount->is_number_integer() ? amount->get<int>() : 0;
+		}
+
+		const auto* kit_entry = FindKitConfig(kit_name);
+		return kit_entry ? kit_entry->value("DefaultAmount", 0) : 0;
 	}
 
 	/**
@@ -41,7 +96,28 @@ namespace ArkShop::Kits
 	 */
 	bool SaveConfig(const std::string& dump, const FString& eos_id)
 	{
-		return database->UpdatePlayerKits(eos_id, dump);
+		return database && database->UpdatePlayerKits(eos_id, dump);
+	}
+
+	/**
+	 * \brief Sends the player's kit data to ArkShopUI, if the player uses it
+	 */
+	void SendKitsToUI(const FString& eos_id, const std::optional<std::string>& kits_data = std::nullopt)
+	{
+		if (!database || !AsaApi::Tools::IsPluginLoaded("ArkShopUI") || !ArkShopUI::CanUseMod(eos_id))
+			return;
+
+		const auto data = kits_data ? kits_data : database->GetPlayerKits(eos_id);
+		if (data)
+			ArkShopUI::PlayerKits(eos_id, FString(*data));
+	}
+
+	/**
+	 * \brief Message for a player whose kit data couldn't be read
+	 */
+	FString KitDataErrorText()
+	{
+		return GetText("KitDataError", "<RichColor Color=\"1, 0, 0, 1\">Your kit data couldn't be read. Please tell an admin.</>");
 	}
 
 	/**
@@ -49,18 +125,52 @@ namespace ArkShop::Kits
 	 */
 	bool IsKitExists(const FString& kit_name)
 	{
-		auto kits_list = config["Kits"];
-
-		std::string kit_name_str = kit_name.ToString();
-
-		const auto kit_entry_iter = kits_list.find(kit_name_str);
-
-		return kit_entry_iter != kits_list.end();
+		return FindKitConfig(kit_name.ToString()) != nullptr;
 	}
 
 	/**
 	 * \brief Adds or reduces kits of the specific player
 	 */
+	/**
+	 * \brief Changes a kit count in kit data already read. Does not save.
+	 */
+	bool ApplyKitChange(nlohmann::json& player_kits, const std::string& kit_name, int amount, const FString& eos_id)
+	{
+		// A kit the player has no entry for must exist in the config
+		if (player_kits.find(kit_name) == player_kits.end() && FindKitConfig(kit_name) == nullptr)
+		{
+			return false;
+		}
+
+		// 64-bit, so a large amount (admin command or RCON) can't wrap around
+		const long long new_amount = static_cast<long long>(StoredKitAmount(player_kits, kit_name)) + amount;
+		if (new_amount > INT_MAX)
+		{
+			Log::GetLog()->warn("({} {}) Kit '{}' of {} would exceed {}; not changed", __FILE__, __FUNCTION__, kit_name, eos_id.ToString(), INT_MAX);
+			return false;
+		}
+
+		auto& kit_json_entry = player_kits[kit_name];
+		if (!kit_json_entry.is_object())
+			kit_json_entry = nlohmann::json::object();
+
+		kit_json_entry["Amount"] = new_amount >= 0 ? static_cast<int>(new_amount) : 0;
+		return true;
+	}
+
+	/**
+	 * \brief Saves the player's kit data and sends it to ArkShopUI
+	 */
+	bool SavePlayerKits(const nlohmann::json& player_kits, const FString& eos_id)
+	{
+		const std::string dump = player_kits.dump();
+		if (!SaveConfig(dump, eos_id))
+			return false;
+
+		SendKitsToUI(eos_id, dump);
+		return true;
+	}
+
 	bool ChangeKitAmount(const FString& kit_name, int amount, const FString& eos_id, int senderPlatform)
 	{
 		if (amount == 0)
@@ -69,83 +179,63 @@ namespace ArkShop::Kits
 			return true;
 		}
 
-		std::string kit_name_str = kit_name.ToString();
-
-		int new_amount;
+		const std::string kit_name_str = kit_name.ToString();
 
 		// Kits json config
 		auto player_kit_json = GetPlayerKitsConfig(eos_id);
-
-		auto kit_json_iter = player_kit_json.find(kit_name_str);
-		if (kit_json_iter == player_kit_json.end()) // If kit doesn't exists in player's config
+		if (!player_kit_json)
 		{
-			auto kits_list = config["Kits"];
-
-			auto kit_entry_iter = kits_list.find(kit_name_str);
-			if (kit_entry_iter == kits_list.end())
-			{
-				return false;
-			}
-
-			auto kit_entry = kit_entry_iter.value();
-
-			const int default_amount = kit_entry.value("DefaultAmount", 0);
-
-			new_amount = default_amount + amount;
-		}
-		else
-		{
-			auto kit_json_entry = kit_json_iter.value();
-
-			const int current_amount = kit_json_entry.value("Amount", 0);
-
-			new_amount = current_amount + amount;
+			Log::GetLog()->error("({} {}) Kit data of {} couldn't be read; '{}' not changed", __FILE__, __FUNCTION__, eos_id.ToString(), kit_name_str);
+			return false;
 		}
 
-		player_kit_json[kit_name_str]["Amount"] = new_amount >= 0 ? new_amount : 0;
-
-		bool returnValue = SaveConfig(player_kit_json.dump(), eos_id);
-
-		if (returnValue && AsaApi::Tools::IsPluginLoaded("ArkShopUI") && ArkShopUI::CanUseMod(eos_id))
-		{
-			FString kitData(database->GetPlayerKits(eos_id));
-			ArkShopUI::PlayerKits(eos_id, kitData);
-		}
-
-		return returnValue;
+		return ApplyKitChange(*player_kit_json, kit_name_str, amount, eos_id) && SavePlayerKits(*player_kit_json, eos_id);
 	}
 
 	bool ChangeKitAmount(const FString& kit_name, int amount, const FString& eos_id)
 	{
-		return ChangeKitAmount(kit_name, amount, eos_id, 0);
+		if (!Registrations::IsActive())
+			return false;
+
+		// Exported, so nothing may throw into the calling plugin
+		try
+		{
+			return ChangeKitAmount(kit_name, amount, eos_id, 0);
+		}
+		catch (const std::exception& exception)
+		{
+			Log::GetLog()->error("({} {}) Unexpected error {}", __FILE__, __FUNCTION__, exception.what());
+			return false;
+		}
 	}
 
 	/**
 	* \brief Checks if player has permissions to use this kit
 	*/
-	bool CanUseKit(AShooterPlayerController* player_controller, const FString& eos_id, const FString& kit_name)
+	bool CanUseKitUnguarded(AShooterPlayerController* player_controller, const FString& eos_id, const FString& kit_name)
 	{
 		if (player_controller == nullptr || AsaApi::IApiUtils::IsPlayerDead(player_controller))
 		{
 			return false;
 		}
 
-		auto kits_list = config["Kits"];
-
-		std::string kit_name_str = kit_name.ToString();
-
-		const auto kit_entry_iter = kits_list.find(kit_name_str);
-		if (kit_entry_iter == kits_list.end())
+		const auto* kit_config = FindKitConfig(kit_name.ToString());
+		if (kit_config == nullptr)
 		{
 			return false;
 		}
 
-		auto kit_entry = kit_entry_iter.value();
+		const auto& kit_entry = *kit_config;
 
 		const int min_level = kit_entry.value("MinLevel", 1);
 		const int max_level = kit_entry.value("MaxLevel", 999);
 
 		auto* primal_character = static_cast<APrimalCharacter*>(player_controller->GetPlayerCharacter());
+		if (primal_character == nullptr)
+		{
+			return false;
+		}
+
 		UPrimalCharacterStatusComponent* char_component = primal_character->MyCharacterStatusComponentField();
 		if (char_component == nullptr)
 		{
@@ -180,105 +270,107 @@ namespace ArkShop::Kits
 		return false;
 	}
 
-	/**
-	 * \brief Returns amount of kits player has
-	 */
-	int GetKitAmount(const FString& eos_id, const FString& kit_name)
+	bool CanUseKit(AShooterPlayerController* player_controller, const FString& eos_id, const FString& kit_name)
 	{
-		std::string kit_name_str = kit_name.ToString();
+		if (!Registrations::IsActive())
+			return false;
 
-		auto player_kit_json = GetPlayerKitsConfig(eos_id);
-
-		auto kit_json_iter = player_kit_json.find(kit_name_str);
-		if (kit_json_iter != player_kit_json.end())
+		// Exported, so nothing may throw into the calling plugin
+		try
 		{
-			auto kit_json_entry = kit_json_iter.value();
+			return CanUseKitUnguarded(player_controller, eos_id, kit_name);
+		}
+		catch (const std::exception& exception)
+		{
+			Log::GetLog()->error("({} {}) Kit '{}': {}", __FILE__, __FUNCTION__, kit_name.ToString(), exception.what());
+			return false;
+		}
+	}
 
-			return kit_json_entry.value("Amount", 0);
+	struct KitDino
+	{
+		int level = 1;
+		bool neutered = false;
+		std::string gender;
+		std::string saddle_blueprint;
+		std::string blueprint;
+		bool prevent_cryo = false;
+		int stryder_head = -1;
+		int stryder_chest = -1;
+		nlohmann::json gacha_resources;
+	};
+
+	struct PreparedKit
+	{
+		std::vector<ItemSpec> items;
+		std::vector<KitDino> dinos;
+		std::vector<ShopCommand> commands;
+	};
+
+	/**
+	 * \brief Reads everything a kit gives before the kit is taken.
+	 *
+	 * A config value of the wrong type or a command that can't be formatted then refuses the kit,
+	 * instead of throwing halfway through giving it, after the kit was already used.
+	 */
+	bool PrepareKit(AShooterPlayerController* player_controller, const FString& eos_id, const std::string& kit_name,
+		const nlohmann::json& kit_entry, PreparedKit& out)
+	{
+		try
+		{
+			for (const auto& item : kit_entry.value("Items", nlohmann::json::array()))
+			{
+				out.items.push_back(ReadItemSpec(item));
+			}
+
+			for (const auto& dino : kit_entry.value("Dinos", nlohmann::json::array()))
+			{
+				KitDino kit_dino;
+				kit_dino.level = dino.value("Level", 1);
+				kit_dino.neutered = dino.value("Neutered", false);
+				kit_dino.gender = dino.value("Gender", "random");
+				kit_dino.saddle_blueprint = dino.value("SaddleBlueprint", "");
+				kit_dino.blueprint = dino.value("Blueprint", "");
+				kit_dino.prevent_cryo = dino.value("PreventCryo", false);
+				kit_dino.stryder_head = dino.value("StryderHead", -1);
+				kit_dino.stryder_chest = dino.value("StryderChest", -1);
+				kit_dino.gacha_resources = dino.value("GachaResources", nlohmann::json());
+				out.dinos.push_back(std::move(kit_dino));
+			}
+		}
+		catch (const std::exception& exception)
+		{
+			Log::GetLog()->error("({} {}) Kit '{}' has an invalid entry: {}", __FILE__, __FUNCTION__, kit_name, exception.what());
+			return false;
 		}
 
-		// Return default amount if player didn't use this kit yet
-
-		auto kits_list = config["Kits"];
-
-		const auto kit_entry_iter = kits_list.find(kit_name_str);
-		if (kit_entry_iter != kits_list.end())
-		{
-			return kit_entry_iter.value().value("DefaultAmount", 0);
-		}
-
-		return 0;
+		return BuildCommands(player_controller, eos_id, kit_entry.value("Commands", nlohmann::json::array()), out.commands);
 	}
 
 	/**
-	 * \brief Redeem the kit from the given config entry
+	 * \brief Gives a kit read by PrepareKit
 	 */
-	void GiveKitFromJson(AShooterPlayerController* player_controller, const nlohmann::basic_json<>& kit_entry)
+	void GiveKit(AShooterPlayerController* player_controller, const PreparedKit& kit)
 	{
 		// Give items
-		auto items_map = kit_entry.value("Items", nlohmann::json::array());
-		for (const auto& item : items_map)
+		for (const auto& item : kit.items)
 		{
-			const float quality = item.value("Quality", 0);
-			const bool force_blueprint = item.value("ForceBlueprint", false);
-			const int amount = item.value("Amount", 1);
-			std::string blueprint = item.value("Blueprint", "");
-			int armor = item.value("Armor", 0);
-			int durability = item.value("Durability", 0);
-			int damage = item.value("Damage", 0);
-
-			FString fblueprint(blueprint.c_str());
+			FString fblueprint = item.blueprint;
 
 			TArray<UPrimalItem*> out_items;
-			player_controller->GiveItem(&out_items, &fblueprint, amount, quality, force_blueprint, false, 0);
-			ApplyItemStats(out_items, armor, durability, damage);
+			player_controller->GiveItem(&out_items, &fblueprint, item.amount, item.quality, item.force_blueprint, false, 0);
+			ApplyItemStats(out_items, item.armor, item.durability, item.damage);
 		}
 
 		// Give dinos
-		auto dinos_map = kit_entry.value("Dinos", nlohmann::json::array());
-		for (const auto& dino : dinos_map)
+		for (const auto& dino : kit.dinos)
 		{
-			const int level = dino.value("Level", 1);
-			const bool neutered = dino.value("Neutered", false);
-			std::string gender = dino.value("Gender", "random");
-			std::string saddleblueprint = dino.value("SaddleBlueprint", "");
-			std::string blueprint = dino.value("Blueprint", "");
-			bool preventCryo = dino.value("PreventCryo", false);
-			const int stryderhead = dino.value("StryderHead", -1);
-			const int stryderchest = dino.value("StryderChest", -1);
-			nlohmann::json resourceoverrides = dino.value("GachaResources", nlohmann::json());
-
-			bool success = ArkShop::GiveDino(player_controller, level, neutered, gender, blueprint, saddleblueprint, preventCryo, stryderhead, stryderchest, resourceoverrides);
+			ArkShop::GiveDino(player_controller, dino.level, dino.neutered, dino.gender, dino.blueprint, dino.saddle_blueprint,
+				dino.prevent_cryo, dino.stryder_head, dino.stryder_chest, dino.gacha_resources);
 		}
 
 		// Give commands
-		FString eos_id = AsaApi::GetApiUtils().GetEOSIDFromController(player_controller);
-		auto commands_map = kit_entry.value("Commands", nlohmann::json::array());
-		for (const auto& command_entry : commands_map)
-		{
-			const std::string command = command_entry.value("Command", "");
-
-			const bool exec_as_admin = command_entry.value("ExecuteAsAdmin", false);
-
-			FString fcommand = fmt::format(
-				command, 
-				fmt::arg("eosid", eos_id.ToString()),
-				fmt::arg("eos_id", eos_id.ToString()),
-				fmt::arg("playerid", AsaApi::GetApiUtils().GetPlayerID(player_controller)),
-				fmt::arg("tribeid", AsaApi::GetApiUtils().GetTribeID(player_controller))
-			).c_str();
-
-			const bool was_admin = player_controller->bIsAdmin()();
-
-			if (!was_admin && exec_as_admin)
-				player_controller->bIsAdmin() = true;
-
-			FString result;
-			player_controller->ConsoleCommand(&result, &fcommand, false);
-
-			if (!was_admin && exec_as_admin)
-				player_controller->bIsAdmin() = false;
-		}
+		RunCommands(player_controller, kit.commands);
 	}
 
 	/**
@@ -309,19 +401,15 @@ namespace ArkShop::Kits
 				return;
 			}
 
-			std::string kit_name_str = kit_name.ToString();
-
-			auto kits_list = config["Kits"];
-
-			auto kit_entry_iter = kits_list.find(kit_name_str);
-			if (kit_entry_iter == kits_list.end())
+			const auto* kit_config = FindKitConfig(kit_name.ToString());
+			if (kit_config == nullptr)
 			{
 				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 					*GetText("WrongId"));
 				return;
 			}
 
-			const auto kit_entry = kit_entry_iter.value();
+			const auto& kit_entry = *kit_config;
 
 			if (!from_spawn && kit_entry.value("OnlyFromSpawn", false))
 			{
@@ -330,10 +418,31 @@ namespace ArkShop::Kits
 				return;
 			}
 
-			if (const int kit_amount = GetKitAmount(eos_id, kit_name);
-				kit_amount > 0 && ChangeKitAmount(kit_name, -1, eos_id, senderPlatform))
+			// One read and one write per redemption
+			auto player_kit_json = GetPlayerKitsConfig(eos_id);
+			if (!player_kit_json)
 			{
-				GiveKitFromJson(player_controller, kit_entry);
+				if (should_log)
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *KitDataErrorText());
+				return;
+			}
+
+			const std::string kit_name_str = kit_name.ToString();
+			const int kit_amount = StoredKitAmount(*player_kit_json, kit_name_str);
+
+			PreparedKit prepared_kit;
+			if (kit_amount > 0 && !PrepareKit(player_controller, eos_id, kit_name_str, kit_entry, prepared_kit))
+			{
+				if (should_log)
+					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *ConfigErrorText());
+				return;
+			}
+
+			if (kit_amount > 0
+				&& ApplyKitChange(*player_kit_json, kit_name_str, -1, eos_id)
+				&& SavePlayerKits(*player_kit_json, eos_id))
+			{
+				GiveKit(player_controller, prepared_kit);
 
 				AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 					*GetText("KitsLeft"), kit_amount - 1, *kit_name);
@@ -363,24 +472,32 @@ namespace ArkShop::Kits
 	 */
 	void ListKits(AShooterPlayerController* player_controller)
 	{
-		const float display_time = config["General"].value("ShopDisplayTime", 15.0f);
-		const float text_size = config["General"].value("ShopTextSize", 1.3f);
+		const float display_time = ConfigSection(config, "General").value("ShopDisplayTime", 15.0f);
+		const float text_size = ConfigSection(config, "General").value("ShopTextSize", 1.3f);
 
 		const FString& eos_id = AsaApi::IApiUtils::GetEOSIDFromController(player_controller);
 
+		// Read the player's kits once, not once per configured kit
+		const auto player_kit_json = GetPlayerKitsConfig(eos_id);
+		if (!player_kit_json)
+		{
+			AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"), *KitDataErrorText());
+			return;
+		}
+
 		FString kits_str = "";
 
-		auto kits_map = config["Kits"];
+		const auto& kits_map = KitsConfig();
 		for (auto iter = kits_map.begin(); iter != kits_map.end(); ++iter)
 		{
 			const std::string kit_name_str = iter.key();
 			const FString kit_name(kit_name_str.c_str());
 
-			auto iter_value = iter.value();
+			const auto& iter_value = iter.value();
 
 			const int price = iter_value.value("Price", -1);
 
-			if (const int amount = GetKitAmount(eos_id, kit_name);
+			if (const int amount = StoredKitAmount(*player_kit_json, kit_name_str);
 				(amount > 0 || price != -1) && CanUseKit(player_controller, eos_id, kit_name))
 			{
 				const std::wstring description = AsaApi::Tools::Utf8Decode(
@@ -408,49 +525,41 @@ namespace ArkShop::Kits
 	{
 		//Kits json config
 		auto player_kit_json = GetPlayerKitsConfig(eos_id);
+		if (!player_kit_json)
+		{
+			// Never save over data that couldn't be read
+			Log::GetLog()->error("({} {}) Kit data of {} couldn't be read; not initialised", __FILE__, __FUNCTION__, eos_id.ToString());
+			return;
+		}
 
-		auto kits_map = config["Kits"];
+		// Write an entry for every configured kit the player has no entry for yet. Only save if something changed.
+		bool changed = false;
+
+		const auto& kits_map = KitsConfig();
 		for (auto iter = kits_map.begin(); iter != kits_map.end(); ++iter)
 		{
 			const std::string kit_name_str = iter.key();
-			int new_amount;
 
-			auto kit_json_iter = player_kit_json.find(kit_name_str);
-			if (kit_json_iter == player_kit_json.end()) // If kit doesn't exists in player's config
+			const int stored_amount = StoredKitAmount(*player_kit_json, kit_name_str);
+			const int new_amount = stored_amount >= 0 ? stored_amount : 0;
+
+			auto& kit_json_entry = (*player_kit_json)[kit_name_str];
+			if (!kit_json_entry.is_object())
+				kit_json_entry = nlohmann::json::object();
+
+			const auto amount_iter = kit_json_entry.find("Amount");
+			if (amount_iter == kit_json_entry.end() || !amount_iter->is_number_integer() || amount_iter->get<int>() != new_amount)
 			{
-				auto kits_list = config["Kits"];
-
-				auto kit_entry_iter = kits_list.find(kit_name_str);
-				if (kit_entry_iter == kits_list.end())
-				{
-					continue;
-				}
-
-				auto kit_entry = kit_entry_iter.value();
-
-				const int default_amount = kit_entry.value("DefaultAmount", 0);
-
-				new_amount = default_amount;
+				kit_json_entry["Amount"] = new_amount;
+				changed = true;
 			}
-			else
-			{
-				auto kit_json_entry = kit_json_iter.value();
-
-				const int current_amount = kit_json_entry.value("Amount", 0);
-
-				new_amount = current_amount;
-			}
-
-			player_kit_json[kit_name_str]["Amount"] = new_amount >= 0 ? new_amount : 0;
 		}
 
-		bool returnValue = SaveConfig(player_kit_json.dump(), eos_id);
+		const std::string dump = player_kit_json->dump();
+		if (changed && !SaveConfig(dump, eos_id))
+			return;
 
-		if (returnValue && AsaApi::Tools::IsPluginLoaded("ArkShopUI") && ArkShopUI::CanUseMod(eos_id))
-		{
-			FString kitData(database->GetPlayerKits(eos_id));
-			ArkShopUI::PlayerKits(eos_id, kitData);
-		}
+		SendKitsToUI(eos_id, dump);
 	}
 
 	void InitKitData(const FString& eos_id)
@@ -480,8 +589,7 @@ namespace ArkShop::Kits
 			const FString& eos_id = AsaApi::GetApiUtils().GetEOSIDFromController(player_controller);
 			if (!eos_id.IsEmpty() && AsaApi::Tools::IsPluginLoaded("ArkShopUI") && ArkShopUI::CanUseMod(eos_id))
 			{
-				FString kitData(database->GetPlayerKits(eos_id));
-				ArkShopUI::PlayerKits(eos_id, kitData);
+				SendKitsToUI(eos_id);
 				return;
 			}
 			else
@@ -492,6 +600,13 @@ namespace ArkShop::Kits
 	void BuyKit(AShooterPlayerController* player_controller, FString* message, int, int senderPlatform)
 	{
 		if (AsaApi::IApiUtils::IsPlayerDead(player_controller))
+			return;
+
+		// Same checks as /buy and /kit
+		if (!IsStoreEnabled(player_controller))
+			return;
+
+		if (ShouldPreventStoreUse(player_controller))
 			return;
 
 		TArray<FString> parsed;
@@ -530,19 +645,20 @@ namespace ArkShop::Kits
 					return;
 				}
 
-				auto kits_list = config["Kits"];
+				if (!IsAmountAllowed(player_controller, amount))
+				{
+					return;
+				}
 
-				auto kit_entry_iter = kits_list.find(kit_name_str);
-				if (kit_entry_iter == kits_list.end())
+				const auto* kit_config = FindKitConfig(kit_name_str);
+				if (kit_config == nullptr)
 				{
 					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 						*GetText("WrongId"));
 					return;
 				}
 
-				auto kit_entry = kit_entry_iter.value();
-
-				const int price = kit_entry.value("Price", 0);
+				const int price = kit_config->value("Price", 0);
 				if (price == 0)
 				{
 					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
@@ -550,13 +666,23 @@ namespace ArkShop::Kits
 					return;
 				}
 
-				const int final_price = price * amount;
-				if (final_price <= 0)
+				int final_price;
+				if (!ArkShop::Tools::MultiplyAmount(price, amount, final_price) || final_price <= 0)
 					return;
 
 				if (Points::GetPoints(eos_id) >= final_price && Points::SpendPoints(final_price, eos_id))
 				{
-					ChangeKitAmount(kit_name, amount, eos_id, senderPlatform);
+					if (!ChangeKitAmount(kit_name, amount, eos_id, senderPlatform))
+					{
+						// Kit data couldn't be read or saved: give the points back
+						Points::RefundPoints(final_price, eos_id);
+						AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
+							*GetText("RefundError"));
+
+						Log::GetLog()->error("({} {}) Couldn't add kit '{}' x{} to {}; refunded {} points", __FILE__, __FUNCTION__,
+							kit_name_str, amount, eos_id.ToString(), final_price);
+						return;
+					}
 
 					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 						*GetText("BoughtKit"), *kit_name);
@@ -617,15 +743,16 @@ namespace ArkShop::Kits
 				bool result = ChangeKitAmount(kit_name, amount, eos_id, 0);
 				if (result)
 				{
-					auto playerKits = GetPlayerKitsConfig(eos_id);
-					int total_amount = playerKits.value(kit_name.ToString(), nlohmann::json::object()).value("Amount", 0);
+					const auto playerKits = GetPlayerKitsConfig(eos_id);
+					const int total_amount = playerKits ? StoredKitAmount(*playerKits, kit_name.ToString()) : 0;
 					FString receivedKitsText = GetText("ReceivedKits");
 					if (receivedKitsText == "No message")
 						receivedKitsText = "<RichColor Color=\"1, 1, 0, 1\">You received {0} kit(s): {1}! (Now you have: {2})</>";
 
 					AShooterPlayerController* player_controller = AsaApi::GetApiUtils().FindPlayerFromEOSID(eos_id);
-					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
-						*receivedKitsText, amount, *kit_name, total_amount);
+					if (player_controller != nullptr)
+						AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
+							*receivedKitsText, amount, *kit_name, total_amount);
 				}
 
 				return result;
@@ -706,9 +833,15 @@ namespace ArkShop::Kits
 	void Hook_AShooterCharacter_AuthPostSpawnInit(AShooterCharacter* _this)
 	{
 		AShooterCharacter_AuthPostSpawnInit_original(_this);
+		if (!Registrations::IsActive())
+			return;
 
 		AShooterPlayerController* player = AsaApi::GetApiUtils().FindControllerFromCharacter(static_cast<AShooterCharacter*>(_this));
-		if (player != nullptr)
+		if (player == nullptr)
+			return;
+
+		// Runs on every spawn: nothing may throw out of the hook
+		try
 		{
 			const FString& eos_id = AsaApi::IApiUtils::GetEOSIDFromController(player);
 			if (!eos_id.IsEmpty() && !ArkShop::DBHelper::IsPlayerExists(eos_id))
@@ -717,61 +850,45 @@ namespace ArkShop::Kits
 			if (AsaApi::Tools::IsPluginLoaded("ArkShopUI"))
 				ArkShopUI::EnsureBuff(eos_id);
 
-			const std::string default_kit = config["General"].value("DefaultKit", "");
+			const std::string default_kit = ConfigSection(config, "General").value("DefaultKit", "");
 			if (!default_kit.empty())
 			{
-				try
+				const FString fdefault_kit(default_kit);
+
+				TArray<FString> kits;
+				fdefault_kit.ParseIntoArray(kits, L",", true);
+
+				// Read the player's kits once for all default kits
+				const auto player_kit_json = GetPlayerKitsConfig(eos_id);
+
+				for (const auto& kit : kits)
 				{
-					const FString fdefault_kit(default_kit);
-
-					TArray<FString> kits;
-					fdefault_kit.ParseIntoArray(kits, L",", true);
-
-					for (const auto& kit : kits)
+					if (player_kit_json && StoredKitAmount(*player_kit_json, kit.ToString()) > 0
+						&& CanUseKit(player, eos_id, kit))
 					{
-						if (const int kit_amount = GetKitAmount(eos_id, kit);
-							kit_amount > 0 && CanUseKit(player, eos_id, kit))
-						{
-							RedeemKit(player, kit, false, true, 0);
-							break;
-						}
+						RedeemKit(player, kit, false, true, 0);
+						break;
 					}
 				}
-				catch (const std::exception& exception)
-				{
-					Log::GetLog()->error("({} {}) Unexpected error {}", __FILE__, __FUNCTION__, exception.what());
-				}
 			}
+		}
+		catch (const std::exception& exception)
+		{
+			Log::GetLog()->error("({} {}) Unexpected error {}", __FILE__, __FUNCTION__, exception.what());
 		}
 	}
 
 	void Init()
 	{
-		auto& commands = AsaApi::GetCommands();
+		Registrations::Chat(GetText("KitCmd"), Guard::Wrap<&Kit>);
+		Registrations::Chat(GetText("BuyKitCmd"), Guard::Wrap<&BuyKit>);
 
-		commands.AddChatCommand(GetText("KitCmd"), &Kit);
-		commands.AddChatCommand(GetText("BuyKitCmd"), &BuyKit);
+		Registrations::Console("ChangeKitAmount", Guard::Wrap<&ChangeKitAmountCmd>);
+		Registrations::Console("ResetKits", Guard::Wrap<&ResetKitsCmd>);
 
-		commands.AddConsoleCommand("ChangeKitAmount", &ChangeKitAmountCmd);
-		commands.AddConsoleCommand("ResetKits", &ResetKitsCmd);
+		Registrations::Rcon("ChangeKitAmount", Guard::Wrap<&ChangeKitAmountRcon>);
 
-		commands.AddRconCommand("ChangeKitAmount", &ChangeKitAmountRcon);
-
-		AsaApi::GetHooks().SetHook("AShooterCharacter.AuthPostSpawnInit()", &Hook_AShooterCharacter_AuthPostSpawnInit, &AShooterCharacter_AuthPostSpawnInit_original);
+		Registrations::Hook("AShooterCharacter.AuthPostSpawnInit()", &Hook_AShooterCharacter_AuthPostSpawnInit, &AShooterCharacter_AuthPostSpawnInit_original);
 	}
 
-	void Unload()
-	{
-		auto& commands = AsaApi::GetCommands();
-
-		commands.RemoveChatCommand(GetText("KitCmd"));
-		commands.RemoveChatCommand(GetText("BuyKitCmd"));
-
-		commands.RemoveConsoleCommand("ChangeKitAmount");
-		commands.RemoveConsoleCommand("ResetKits");
-
-		commands.RemoveRconCommand("ChangeKitAmount");
-
-		AsaApi::GetHooks().DisableHook("AShooterCharacter.AuthPostSpawnInit()", &Hook_AShooterCharacter_AuthPostSpawnInit);
-	}
 } // namespace Kits // namespace ArkShop

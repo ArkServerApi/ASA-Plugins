@@ -1341,6 +1341,11 @@ namespace daotk {
 				else return false;
 			}
 
+			// Rows changed by the last execute() (added for ArkShop)
+			unsigned long long affected_rows() const {
+				return mysql_stmt_affected_rows(stmt.get());
+			}
+
 			unsigned int error_code() const {
 				return mysql_stmt_errno(stmt.get());
 			}

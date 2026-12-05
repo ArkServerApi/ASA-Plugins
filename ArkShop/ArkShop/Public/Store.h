@@ -5,7 +5,6 @@
 namespace ArkShop::Store
 {
 	void Init();
-	void Unload();
 
 	/**
 	 * \brief Buys an item from shop for specific player

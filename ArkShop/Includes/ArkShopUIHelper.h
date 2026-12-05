@@ -25,7 +25,9 @@ namespace ArkShopUI
 		if (!hmodule)
 			return false;
 
-		T addr = (T)GetProcAddress(hmodule, "RequestUI");
+		T addr = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(hmodule, "RequestUI")));
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id);
 	}
@@ -38,7 +40,9 @@ namespace ArkShopUI
 		if (!hmodule)
 			return false;
 
-		T addr = (T)GetProcAddress(hmodule, "CanUseMod");
+		T addr = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(hmodule, "CanUseMod")));
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id);
 	}
@@ -51,7 +55,9 @@ namespace ArkShopUI
 		if (!hmodule)
 			return false;
 
-		T addr = (T)GetProcAddress(hmodule, "Reload");
+		T addr = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(hmodule, "Reload")));
+		if (addr == nullptr)
+			return false;
 
 		return addr();
 	}
@@ -64,7 +70,9 @@ namespace ArkShopUI
 		if (!hmodule)
 			return false;
 
-		T addr = (T)GetProcAddress(hmodule, "UpdatePoints");
+		T addr = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(hmodule, "UpdatePoints")));
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id, points);
 	}
@@ -77,7 +85,9 @@ namespace ArkShopUI
 		if (!hmodule)
 			return false;
 
-		T addr = (T)GetProcAddress(hmodule, "PlayerKits");
+		T addr = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(hmodule, "PlayerKits")));
+		if (addr == nullptr)
+			return false;
 
 		return addr(eos_id, kitdata);
 	}
@@ -90,7 +100,9 @@ namespace ArkShopUI
 		if (!hmodule)
 			return;
 
-		T addr = (T)GetProcAddress(hmodule, "EnsureBuff");
+		T addr = reinterpret_cast<T>(reinterpret_cast<void*>(GetProcAddress(hmodule, "EnsureBuff")));
+		if (addr == nullptr)
+			return;
 
 		return addr(eos_id);
 	}

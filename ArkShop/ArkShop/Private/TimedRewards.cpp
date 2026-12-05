@@ -1,12 +1,14 @@
 #include "TimedRewards.h"
+#include "Registrations.h"
 
 #include <Permissions.h>
 
 namespace ArkShop
 {
-	TimedRewards::TimedRewards()
+	void TimedRewards::Init()
 	{
-		AsaApi::GetCommands().AddOnTimerCallback("RewardTimer", std::bind(&TimedRewards::RewardTimer, this));
+		auto& rewards = Get();
+		Registrations::Timer("RewardTimer", [&rewards] { rewards.RewardTimer(); });
 	}
 
 	TimedRewards& TimedRewards::Get()
@@ -71,7 +73,14 @@ namespace ArkShop
 				{
 					reward_data.next_reward_time = now + std::chrono::minutes(reward_data.interval);
 
-					reward_data.reward_callback();
+					try
+					{
+						reward_data.reward_callback();
+					}
+					catch (const std::exception& exception)
+					{
+						Log::GetLog()->error("({} {}) Timed reward '{}' failed: {}", __FILE__, __FUNCTION__, reward_data.id.ToString(), exception.what());
+					}
 				}
 			}
 		}
