@@ -30,6 +30,9 @@ namespace ArkShop::Points
 
 	bool AddPoints(int amount, const FString& eos_id)
 	{
+		if (!Registrations::IsActive())
+			return false;
+
 		if (amount <= 0)
 		{
 			if (ConfigSection(ConfigSection(config, "General"), "TimedPointsReward").value("AlwaysSendNotifications", false))
@@ -55,7 +58,7 @@ namespace ArkShop::Points
 
 	bool SpendPoints(int amount, const FString& eos_id)
 	{
-		if (amount <= 0 || !database)
+		if (amount <= 0 || !Registrations::IsActive() || !database)
 			return false;
 
 		const bool is_spend = database->SpendPoints(eos_id, amount);
@@ -70,7 +73,7 @@ namespace ArkShop::Points
 
 	bool RefundPoints(int amount, const FString& eos_id)
 	{
-		if (amount <= 0 || !database)
+		if (amount <= 0 || !Registrations::IsActive() || !database)
 			return false;
 
 		if (!database->AddPoints(eos_id, amount))
@@ -95,17 +98,17 @@ namespace ArkShop::Points
 
 	int GetPoints(const FString& eos_id)
 	{
-		return database ? database->GetPoints(eos_id) : 0;
+		return Registrations::IsActive() && database ? database->GetPoints(eos_id) : 0;
 	}
 
 	int GetTotalSpent(const FString& eos_id)
 	{
-		return database ? database->GetTotalSpent(eos_id) : 0;
+		return Registrations::IsActive() && database ? database->GetTotalSpent(eos_id) : 0;
 	}
 
 	bool SetPoints(const FString& eos_id, int new_amount)
 	{
-		if (!database)
+		if (!Registrations::IsActive() || !database)
 			return false;
 
 		const bool is_set = database->SetPoints(eos_id, new_amount);

@@ -228,8 +228,9 @@ public:
 				}
 			} transaction{connection};
 
-			db_ << "UPDATE Players SET Points = Points - ?, TotalSpent = COALESCE(TotalSpent, 0) + ? WHERE EosId = ? AND Points >= ?;"
-				<< amount << amount << sender.ToString() << amount;
+			db_ << "UPDATE Players SET Points = Points - ?, TotalSpent = MIN(MAX(COALESCE(TotalSpent, 0), 0) + ?, ?) "
+				"WHERE EosId = ? AND Points >= ?;"
+				<< amount << amount << (std::numeric_limits<int>::max)() << sender.ToString() << amount;
 			if (sqlite3_changes(connection) != 1)
 				return TransferResult::InsufficientPoints;
 
@@ -257,8 +258,10 @@ public:
 		{
 			std::lock_guard lock(dbMutex_);
 			std::string eos_id_str = eos_id.ToString();
-			const long long change = amount;
-			db_ << "UPDATE Players SET TotalSpent = MAX(TotalSpent + ?, 0) WHERE EosId = ?;" << change << eos_id_str;
+			constexpr int max_total_spent = (std::numeric_limits<int>::max)();
+			db_ << "UPDATE Players SET TotalSpent = MIN(MAX(MIN(MAX(COALESCE(TotalSpent, 0), 0), ?) + ?, 0), ?) "
+				"WHERE EosId = ?;"
+				<< max_total_spent << amount << max_total_spent << eos_id_str;
 		}
 		catch (const sqlite::sqlite_exception& exception)
 		{
@@ -277,7 +280,8 @@ public:
 		{
 			std::lock_guard lock(dbMutex_);
 			std::string eos_id_str = eos_id.ToString();
-			db_ << "SELECT TotalSpent FROM Players WHERE EosId = ?;" << eos_id_str >> points;
+			db_ << "SELECT MIN(MAX(COALESCE(TotalSpent, 0), 0), ?) FROM Players WHERE EosId = ?;"
+				<< (std::numeric_limits<int>::max)() << eos_id_str >> points;
 		}
 		catch (const sqlite::sqlite_exception& exception)
 		{

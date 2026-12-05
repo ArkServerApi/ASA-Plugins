@@ -3,7 +3,7 @@
 #include <exception>
 #include <type_traits>
 
-#include <API/ARK/Ark.h>
+#include "Registrations.h"
 
 namespace ArkShop::Guard
 {
@@ -17,17 +17,20 @@ namespace ArkShop::Guard
 		{
 			static R Call(Args... args)
 			{
-				try
+				if (Registrations::IsActive())
 				{
-					return Fn(args...);
-				}
-				catch (const std::exception& exception)
-				{
-					Log::GetLog()->error("Unexpected error, the command was stopped: {}", exception.what());
-				}
-				catch (...)
-				{
-					Log::GetLog()->error("Unexpected error, the command was stopped");
+					try
+					{
+						return Fn(args...);
+					}
+					catch (const std::exception& exception)
+					{
+						Log::GetLog()->error("Unexpected error, the command was stopped: {}", exception.what());
+					}
+					catch (...)
+					{
+						Log::GetLog()->error("Unexpected error, the command was stopped");
+					}
 				}
 
 				if constexpr (!std::is_void_v<R>)

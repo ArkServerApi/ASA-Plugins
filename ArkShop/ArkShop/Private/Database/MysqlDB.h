@@ -268,8 +268,9 @@ public:
 				throw std::runtime_error("the ArkShop players table must use a transactional storage engine for trades");
 
 			const auto debited = ExecuteOn(transferDb_, fmt::format(
-				"UPDATE {} SET Points = Points - ?, TotalSpent = COALESCE(TotalSpent, 0) + ? WHERE EosId = ? AND Points >= ?;", table_players_),
-				amount, amount, senderId, amount);
+				"UPDATE {} SET Points = Points - ?, TotalSpent = LEAST(GREATEST(CAST(COALESCE(TotalSpent, 0) AS SIGNED), 0) + ?, ?) "
+				"WHERE EosId = ? AND Points >= ?;", table_players_),
+				amount, amount, (std::numeric_limits<int>::max)(), senderId, amount);
 			const auto credited = ExecuteOn(transferDb_, fmt::format(
 				"UPDATE {} SET Points = Points + ? WHERE EosId = ? AND Points <= ?;", table_players_),
 				amount, recipient.ToString(), (std::numeric_limits<int>::max)() - amount);
@@ -298,8 +299,10 @@ public:
 	{
 		try
 		{
-			Execute(fmt::format("UPDATE {} SET TotalSpent = GREATEST(CAST(TotalSpent AS SIGNED) + ?, 0) WHERE EosId = ?;", table_players_),
-				amount, eos_id.ToString());
+			constexpr int max_total_spent = (std::numeric_limits<int>::max)();
+			Execute(fmt::format("UPDATE {} SET TotalSpent = LEAST(GREATEST("
+				"LEAST(GREATEST(CAST(COALESCE(TotalSpent, 0) AS SIGNED), 0), ?) + ?, 0), ?) WHERE EosId = ?;", table_players_),
+				max_total_spent, amount, max_total_spent, eos_id.ToString());
 			return true;
 		}
 		catch (const std::exception& exception)
@@ -314,7 +317,8 @@ public:
 		try
 		{
 			int total_spent = 0;
-			QueryValue(total_spent, fmt::format("SELECT TotalSpent FROM {} WHERE EosId = ?;", table_players_), eos_id.ToString());
+			QueryValue(total_spent, fmt::format("SELECT LEAST(GREATEST(CAST(COALESCE(TotalSpent, 0) AS SIGNED), 0), ?) "
+				"FROM {} WHERE EosId = ?;", table_players_), (std::numeric_limits<int>::max)(), eos_id.ToString());
 			return total_spent; // 0 when there is no row
 		}
 		catch (const std::exception& exception)

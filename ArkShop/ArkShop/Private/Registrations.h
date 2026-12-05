@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <exception>
 #include <functional>
 #include <stdexcept>
@@ -9,12 +10,17 @@
 
 namespace ArkShop::Registrations
 {
-	inline std::vector<std::function<void()>> cleanup;
+	inline std::vector<std::function<bool()>> cleanup;
+	inline std::atomic<bool> active{false};
+
+	inline bool IsActive() noexcept { return active.load(); }
+	inline void SetActive(bool value) noexcept { active.store(value); }
+	inline bool HasPendingCleanup() noexcept { return !cleanup.empty(); }
 
 	template <auto Add, auto Remove, typename Callback>
 	void Command(const FString& name, Callback callback)
 	{
-		cleanup.emplace_back([name] { (AsaApi::GetCommands().*Remove)(name); });
+		cleanup.emplace_back([name] { return (AsaApi::GetCommands().*Remove)(name); });
 		try
 		{
 			(AsaApi::GetCommands().*Add)(name, callback);
@@ -43,7 +49,11 @@ namespace ArkShop::Registrations
 
 	inline void Timer(const FString& name, auto callback)
 	{
-		Command<&AsaApi::ICommands::AddOnTimerCallback, &AsaApi::ICommands::RemoveOnTimerCallback>(name, callback);
+		Command<&AsaApi::ICommands::AddOnTimerCallback, &AsaApi::ICommands::RemoveOnTimerCallback>(name, [callback]
+		{
+			if (IsActive())
+				callback();
+		});
 	}
 
 	template <typename T>
@@ -51,8 +61,11 @@ namespace ArkShop::Registrations
 	{
 		cleanup.emplace_back([name, detour]
 		{
-			if (!AsaApi::GetHooks().DisableHook(name, detour))
-				Log::GetLog()->error("ArkShop couldn't remove hook {}", name);
+			if (AsaApi::GetHooks().DisableHook(name, detour))
+				return true;
+
+			Log::GetLog()->error("ArkShop couldn't remove hook {}", name);
+			return false;
 		});
 		try
 		{
@@ -66,24 +79,21 @@ namespace ArkShop::Registrations
 		}
 	}
 
-	inline void Clear()
+	inline bool Clear() noexcept
 	{
-		while (!cleanup.empty())
+		for (auto index = cleanup.size(); index != 0;)
 		{
-			auto remove = std::move(cleanup.back());
-			cleanup.pop_back();
+			--index;
 			try
 			{
-				remove();
-			}
-			catch (const std::exception& error)
-			{
-				Log::GetLog()->error("ArkShop couldn't undo a registration: {}", error.what());
+				if (cleanup[index]())
+					cleanup.erase(cleanup.begin() + index);
 			}
 			catch (...)
 			{
-				Log::GetLog()->error("ArkShop couldn't undo a registration: unknown error");
+				// Keep the registration for a later attempt and continue removing the rest.
 			}
 		}
+		return cleanup.empty();
 	}
 }

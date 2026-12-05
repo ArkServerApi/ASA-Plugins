@@ -20,3 +20,4 @@ EXPORTS
     ?ToogleStore@Store@ArkShop@@YAX_NAEBVFString@@@Z @17
     Plugin_Unload @18
     ?RefundPoints@Points@ArkShop@@YA_NHAEBVFString@@@Z @19
+    Plugin_Init @20

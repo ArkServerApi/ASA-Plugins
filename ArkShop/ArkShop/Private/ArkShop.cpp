@@ -578,6 +578,9 @@ bool Hook_AShooterGameMode_HandleNewPlayer(AShooterGameMode* _this, AShooterPlay
 	UPrimalPlayerData* player_data, AShooterCharacter* player_character,
 	bool is_from_login)
 {
+	if (!ArkShop::Registrations::IsActive() || !new_player)
+		return AShooterGameMode_HandleNewPlayer_original(_this, new_player, player_data, player_character, is_from_login);
+
 	const FString& eos_id = AsaApi::IApiUtils::GetEOSIDFromController(new_player);
 
 	if (!ArkShop::DBHelper::IsPlayerExists(eos_id))
@@ -644,11 +647,8 @@ bool Hook_AShooterGameMode_HandleNewPlayer(AShooterGameMode* _this, AShooterPlay
 
 void Hook_AShooterGameMode_Logout(AShooterGameMode* _this, AController* exiting)
 {
-	// Remove player from the online list
-
-	const FString& eos_id = AsaApi::IApiUtils::GetEOSIDFromController(exiting);
-
-	ArkShop::TimedRewards::Get().RemovePlayer(eos_id);
+	if (ArkShop::Registrations::IsActive() && exiting)
+		ArkShop::TimedRewards::Get().RemovePlayer(AsaApi::IApiUtils::GetEOSIDFromController(exiting));
 
 	AShooterGameMode_Logout_original(_this, exiting);
 }
@@ -890,124 +890,110 @@ void ShowHelp(AShooterPlayerController* player_controller, FString* /*unused*/, 
 	}
 }
 
+namespace
+{
+	HMODULE retained_startup_module = nullptr;
+}
+
 void Load()
 {
-	// Nothing in here may throw out of DllMain. A failed DllMain makes LoadLibrary fail and Windows
-	// unloads the DLL, and anything already registered with the API (commands, hooks, the messaging
-	// manager) would then point into unloaded memory. On any error the plugin stays loaded but inactive.
+	Log::Get().Init("ArkShop");
+	ReadConfig();
 
-	try
-	{
-		Log::Get().Init("ArkShop");
-		ReadConfig();
-	}
-	catch (const std::exception& error)
-	{
-		Log::GetLog()->error("{} - ArkShop is inactive. Fix config.json, then reload the plugin or restart the server.", error.what());
-		return;
-	}
+	const auto mysql_conf = ArkShop::config.value("Mysql", nlohmann::json::object());
 
-	try
+	if (mysql_conf.value("UseMysql", false))
 	{
-		const auto mysql_conf = ArkShop::config.value("Mysql", nlohmann::json::object());
-
-		if (mysql_conf.value("UseMysql", false))
-		{
-			ArkShop::database = std::make_unique<MySql>(
-				mysql_conf.value("MysqlHost", ""),
-				mysql_conf.value("MysqlUser", ""),
-				mysql_conf.value("MysqlPass", ""),
-				mysql_conf.value("MysqlDB", ""),
-				mysql_conf.value("MysqlPlayersTable", "ArkShopPlayers"),
-				mysql_conf.value("MysqlPort", 3306),
-				mysql_conf.value("MysqlLogTable", "ArkShopLogTransactions"),
-				mysql_conf.value("MysqlSSL", true),
-				mysql_conf.value("MysqlSSLVerify", false));
-		}
-		else
-		{
-			const std::string db_path = ArkShop::config.value("General", nlohmann::json::object()).value("DbPathOverride", "");
-			ArkShop::database = std::make_unique<SqlLite>(db_path);
-		}
+		ArkShop::database = std::make_unique<MySql>(
+			mysql_conf.value("MysqlHost", ""),
+			mysql_conf.value("MysqlUser", ""),
+			mysql_conf.value("MysqlPass", ""),
+			mysql_conf.value("MysqlDB", ""),
+			mysql_conf.value("MysqlPlayersTable", "ArkShopPlayers"),
+			mysql_conf.value("MysqlPort", 3306),
+			mysql_conf.value("MysqlLogTable", "ArkShopLogTransactions"),
+			mysql_conf.value("MysqlSSL", true),
+			mysql_conf.value("MysqlSSLVerify", false));
 	}
-	catch (const std::exception& error)
+	else
 	{
-		Log::GetLog()->error("Failed to open the database: {}", error.what());
-		ArkShop::database.reset();
+		const std::string db_path = ArkShop::config.value("General", nlohmann::json::object()).value("DbPathOverride", "");
+		ArkShop::database = std::make_unique<SqlLite>(db_path);
 	}
 
 	if (!ArkShop::database || !ArkShop::database->IsReady())
+		throw std::runtime_error("ArkShop database is unavailable");
+
+	const auto discord_config = ArkShop::config.value("General", nlohmann::json::object()).value("Discord", nlohmann::json::object());
+
+	ArkShop::discord_enabled = discord_config.value("Enabled", false);
+	ArkShop::discord_sender_name = discord_config.value("SenderName", "");
+	ArkShop::discord_webhook_url = discord_config.value("URL", "").c_str();
+
+	ArkShop::Points::Init();
+	ArkShop::Store::Init();
+	ArkShop::Kits::Init();
+	ArkShop::StoreSell::Init();
+
+	const FString help = ArkShop::GetText("HelpCmd");
+	if (help != AsaApi::Tools::Utf8Decode("No message").c_str())
 	{
-		Log::GetLog()->error("Database is not available - ArkShop is inactive. Check the database settings, then reload the plugin or restart the server.");
-		ArkShop::database.reset();
-		return;
+		ArkShop::Registrations::Chat(help, ArkShop::Guard::Wrap<&ShowHelp>);
 	}
+
+	ArkShop::Registrations::Hook("AShooterGameMode.HandleNewPlayer_Implementation(AShooterPlayerController*,UPrimalPlayerData*,AShooterCharacter*,bool)", &Hook_AShooterGameMode_HandleNewPlayer, &AShooterGameMode_HandleNewPlayer_original);
+	ArkShop::Registrations::Hook("AShooterGameMode.Logout(AController*)", &Hook_AShooterGameMode_Logout, &AShooterGameMode_Logout_original);
+
+	ArkShop::Registrations::Console("ArkShop.Reload", ArkShop::Guard::Wrap<&ReloadConfig>);
+	ArkShop::Registrations::Rcon("ArkShop.Reload", ArkShop::Guard::Wrap<&ReloadConfigRcon>);
+
+	ArkShop::TimedRewards::Init();
+
+	// Registered last: only a fully loaded plugin should have a messaging manager
+	AsaApi::GetApiUtils().SetMessagingManager<AsaApiUtilsMessagingManager>();
+}
+
+extern "C" __declspec(dllexport) void Plugin_Init()
+{
+	if (ArkShop::Registrations::IsActive() || ArkShop::Registrations::HasPendingCleanup())
+		return;
 
 	try
 	{
-		const auto discord_config = ArkShop::config.value("General", nlohmann::json::object()).value("Discord", nlohmann::json::object());
-
-		ArkShop::discord_enabled = discord_config.value("Enabled", false);
-		ArkShop::discord_sender_name = discord_config.value("SenderName", "");
-		ArkShop::discord_webhook_url = discord_config.value("URL", "").c_str();
-
-		ArkShop::Points::Init();
-		ArkShop::Store::Init();
-		ArkShop::Kits::Init();
-		ArkShop::StoreSell::Init();
-
-		const FString help = ArkShop::GetText("HelpCmd");
-		if (help != AsaApi::Tools::Utf8Decode("No message").c_str())
-		{
-			ArkShop::Registrations::Chat(help, ArkShop::Guard::Wrap<&ShowHelp>);
-		}
-
-		ArkShop::Registrations::Hook("AShooterGameMode.HandleNewPlayer_Implementation(AShooterPlayerController*,UPrimalPlayerData*,AShooterCharacter*,bool)", &Hook_AShooterGameMode_HandleNewPlayer, &AShooterGameMode_HandleNewPlayer_original);
-		ArkShop::Registrations::Hook("AShooterGameMode.Logout(AController*)", &Hook_AShooterGameMode_Logout, &AShooterGameMode_Logout_original);
-
-		ArkShop::Registrations::Console("ArkShop.Reload", ArkShop::Guard::Wrap<&ReloadConfig>);
-		ArkShop::Registrations::Rcon("ArkShop.Reload", ArkShop::Guard::Wrap<&ReloadConfigRcon>);
-
-		ArkShop::TimedRewards::Init();
-
-		// Registered last: only a fully loaded plugin should have a messaging manager
-		AsaApi::GetApiUtils().SetMessagingManager<AsaApiUtilsMessagingManager>();
-	}
-	catch (const std::exception& error)
-	{
-		ArkShop::Registrations::Clear();
-		ArkShop::database.reset();
-		Log::GetLog()->error("ArkShop failed to start and is inactive: {}", error.what());
+		Load();
+		ArkShop::Registrations::SetActive(true);
 	}
 	catch (...)
 	{
-		ArkShop::Registrations::Clear();
-		ArkShop::database.reset();
-		Log::GetLog()->error("ArkShop failed to start and is inactive: unknown error");
-	}
-}
+		if (ArkShop::Registrations::Clear())
+		{
+			ArkShop::database.reset();
+			throw;
+		}
 
-void Unload()
-{
-	ArkShop::Registrations::Clear();
-	ArkShop::database.reset();
+		// The host may evict an unsuccessful load. Keep the image mapped if a hook survived rollback.
+		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+				reinterpret_cast<LPCWSTR>(&retained_startup_module), &retained_startup_module))
+			OutputDebugStringA("ArkShop could not retain its DLL after incomplete startup cleanup");
+		try
+		{
+			Log::GetLog()->critical("ArkShop startup failed and cleanup is incomplete. ArkShop is inactive; retry unload or restart the server.");
+		}
+		catch (...)
+		{
+			OutputDebugStringA("ArkShop startup failed and cleanup is incomplete");
+		}
+	}
 }
 
 extern "C" __declspec(dllexport) void Plugin_Unload()
 {
-	Unload();
-}
+	ArkShop::Registrations::SetActive(false);
+	if (!ArkShop::Registrations::Clear())
+		throw std::runtime_error("ArkShop cleanup is incomplete; retry unload or restart the server");
 
-BOOL APIENTRY DllMain(HMODULE /*hModule*/, DWORD ul_reason_for_call, LPVOID /*lpReserved*/)
-{
-	switch (ul_reason_for_call)
-	{
-	case DLL_PROCESS_ATTACH:
-		Load();
-		break;
-	case DLL_PROCESS_DETACH:
-		Unload();
-		break;
-	}
-	return TRUE;
+	ArkShop::database.reset();
+	if (retained_startup_module && !FreeLibrary(retained_startup_module))
+		throw std::runtime_error("ArkShop could not release its retained DLL reference");
+	retained_startup_module = nullptr;
 }

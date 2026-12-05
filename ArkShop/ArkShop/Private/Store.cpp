@@ -494,6 +494,9 @@ namespace ArkShop::Store
 
 	bool Buy(AShooterPlayerController* player_controller, const FString& item_id, int amount)
 	{
+		if (!Registrations::IsActive())
+			return false;
+
 		// Exported (ArkShopUI calls it), so nothing may throw into the caller
 		try
 		{
@@ -763,7 +766,7 @@ namespace ArkShop::Store
 
 	bool IsStoreEnabled(AShooterPlayerController* player_controller)
 	{
-		return ArkShop::IsStoreEnabled(player_controller);
+		return Registrations::IsActive() && ArkShop::IsStoreEnabled(player_controller);
 	}
 
 	void ToogleStore(bool enabled, const FString& reason)
