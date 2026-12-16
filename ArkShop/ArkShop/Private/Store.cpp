@@ -9,6 +9,8 @@
 #include "ArkShopUIHelper.h"
 #include "Kits.h"
 
+#include <climits>
+
 namespace ArkShop::Store
 {
 	/**
@@ -25,22 +27,32 @@ namespace ArkShop::Store
 		}
 
 		const unsigned price = item_entry["Price"];
-		const int final_price = price * amount;
-		if (final_price <= 0)
+		if (price == 0 || price > INT_MAX / static_cast<unsigned>(amount))
 		{
 			return false;
+		}
+		const int final_price = static_cast<int>(price * amount);
+
+		auto items_map = item_entry["Items"];
+		for (const auto& item : items_map)
+		{
+			const int default_amount = item.value("Amount", 1);
+			if (default_amount <= 0 || default_amount > INT_MAX / amount)
+			{
+				return false;
+			}
 		}
 
 		const int points = Points::GetPoints(eos_id);
 
 		if (points >= final_price && Points::SpendPoints(final_price, eos_id))
 		{
-			auto items_map = item_entry["Items"];
 			for (const auto& item : items_map)
 			{
 				const float quality = item.value("Quality", 0);
 				const bool force_blueprint = item.value("ForceBlueprint", false);
 				const int default_amount = item.value("Amount", 1);
+				const int total_amount = amount * default_amount;
 				std::string blueprint = item.value("Blueprint", "");
 				int armor = item.value("Armor", 0);
 				int durability = item.value("Durability", 0);
@@ -67,7 +79,7 @@ namespace ArkShop::Store
 				{
 					if (stacksInOne || force_blueprint)
 					{
-						int loops = amount * default_amount;
+						int loops = total_amount;
 						TArray<UPrimalItem*> out_items{};
 						for (int i = 0; i < loops; ++i)
 						{
@@ -101,8 +113,7 @@ namespace ArkShop::Store
 					}
 					else
 					{
-						int totalAmount = amount * default_amount;
-						playerInventory->IncrementItemTemplateQuantity(itemClass, totalAmount, true, force_blueprint, nullptr, nullptr, false, false, false, false, true, false, false, false, false, false, nullptr);
+						playerInventory->IncrementItemTemplateQuantity(itemClass, total_amount, true, force_blueprint, nullptr, nullptr, false, false, false, false, true, false, false, false, false, false, nullptr);
 					}
 				}
 			}
@@ -401,12 +412,16 @@ namespace ArkShop::Store
 			}
 
 			const unsigned price = item_entry["Price"];
-			int final_price = price;
+			if (price > INT_MAX)
+			{
+				return false;
+			}
+			int final_price = static_cast<int>(price);
 			if (type == "item")
 			{
 				success = BuyItem(player_controller, item_entry, eos_id, amount);
 				if (success)
-					final_price = price * amount;
+					final_price = static_cast<int>(price * amount);
 			}
 			else if (type == "dino")
 			{
