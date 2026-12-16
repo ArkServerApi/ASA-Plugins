@@ -4,6 +4,8 @@
 #include "ShopLog.h"
 #include "ArkShopUIHelper.h"
 
+#include <climits>
+
 namespace ArkShop::Points
 {
 	// Public functions
@@ -21,6 +23,10 @@ namespace ArkShop::Points
 
 			return false;
 		}
+
+		const int current_points = GetPoints(eos_id);
+		if (current_points < 0 || amount > INT_MAX - current_points)
+			return false;
 
 		const bool is_added = database->AddPoints(eos_id, amount);
 		if (!is_added)
@@ -282,7 +288,7 @@ namespace ArkShop::Points
 				return false;
 			}
 
-			if (DBHelper::IsPlayerExists(eos_id))
+			if (amount != INT_MIN && DBHelper::IsPlayerExists(eos_id))
 			{
 				return amount >= 0
 					? AddPoints(amount, eos_id)

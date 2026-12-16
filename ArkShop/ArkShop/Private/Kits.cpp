@@ -8,6 +8,9 @@
 #include "ShopLog.h"
 #include "ArkShopUIHelper.h"
 
+#include <climits>
+#include <cstdint>
+
 namespace ArkShop::Kits
 {
 	DECLARE_HOOK(AShooterCharacter_AuthPostSpawnInit, void, AShooterCharacter*);
@@ -71,7 +74,7 @@ namespace ArkShop::Kits
 
 		std::string kit_name_str = kit_name.ToString();
 
-		int new_amount;
+		std::int64_t new_amount;
 
 		// Kits json config
 		auto player_kit_json = GetPlayerKitsConfig(eos_id);
@@ -91,7 +94,7 @@ namespace ArkShop::Kits
 
 			const int default_amount = kit_entry.value("DefaultAmount", 0);
 
-			new_amount = default_amount + amount;
+			new_amount = static_cast<std::int64_t>(default_amount) + amount;
 		}
 		else
 		{
@@ -99,10 +102,15 @@ namespace ArkShop::Kits
 
 			const int current_amount = kit_json_entry.value("Amount", 0);
 
-			new_amount = current_amount + amount;
+			new_amount = static_cast<std::int64_t>(current_amount) + amount;
 		}
 
-		player_kit_json[kit_name_str]["Amount"] = new_amount >= 0 ? new_amount : 0;
+		if (new_amount > INT_MAX)
+		{
+			return false;
+		}
+
+		player_kit_json[kit_name_str]["Amount"] = static_cast<int>(new_amount >= 0 ? new_amount : 0);
 
 		bool returnValue = SaveConfig(player_kit_json.dump(), eos_id);
 
@@ -543,16 +551,19 @@ namespace ArkShop::Kits
 				auto kit_entry = kit_entry_iter.value();
 
 				const int price = kit_entry.value("Price", 0);
-				if (price == 0)
+				if (price <= 0 || price > INT_MAX / amount)
 				{
 					AsaApi::GetApiUtils().SendChatMessage(player_controller, GetText("Sender"),
 						*GetText("CantBuyKit"));
 					return;
 				}
 
-				const int final_price = price * amount;
-				if (final_price <= 0)
+				if (static_cast<std::int64_t>(GetKitAmount(eos_id, kit_name)) + amount > INT_MAX)
+				{
 					return;
+				}
+
+				const int final_price = price * amount;
 
 				if (Points::GetPoints(eos_id) >= final_price && Points::SpendPoints(final_price, eos_id))
 				{
